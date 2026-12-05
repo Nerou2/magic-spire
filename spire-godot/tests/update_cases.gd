@@ -956,7 +956,20 @@ static func update_manifest_patch_entries_are_judged(t) -> void:
 # tools/update-manifest-check.ps1::Compare-SpireVersion (through a pwsh harness that orders
 # nothing itself); every pair must get the same answer from both.
 const VERSION_ORDER_HARNESS="res://tests/fixtures/update/manifest-check/compare-versions.ps1"
-const VERSION_ORDER_PAIRS=[["0.18.4","0.18.4"],["0.18.3","0.18.4"],["0.18.5","0.18.4"],["0.18","0.18.0"],["0.18.0.0","0.18"],["0.19","0.18.99"],["0.18.10","0.18.9"],["0.18.3.fix","0.18.3"],["0.18.3","0.18.3.fix"],["0.18.3.fix","0.18.4"],["0.18.3.FIX","0.18.3.fix"],["0.018.4","0.18.4"],["1.0","0.99.99"]]
+const VERSION_ORDER_PAIRS=[["0.18.4","0.18.4"],["0.18.3","0.18.4"],["0.18.5","0.18.4"],["0.18","0.18.0"],["0.18.0.0","0.18"],["0.19","0.18.99"],["0.18.10","0.18.9"],["0.18.3.fix","0.18.3"],["0.18.3","0.18.3.fix"],["0.18.3.fix","0.18.4"],["0.18.3.FIX","0.18.3.fix"],["0.018.4","0.18.4"],["1.0","0.99.99"],
+ # Input domains where the two sides could part: surrounding whitespace, leading zeros, empty
+ # segments, segment count, case, text against text, digits past int64, non-ASCII digits,
+ # non-ASCII case and text beyond the BMP (code point order, not UTF-16 unit order).
+ [" 0.18.4 ","0.18.4"],["0.18.\t4","0.18.4"],["0.18.4\n","0.18.5"],["0.18. 4","0.18.4"],
+ ["0.018","0.18"],["00.18","0.18"],["0.000","0.0"],
+ ["0..18","0.0.18"],["0.18.","0.18"],["0.18.","0.18.1"],[".18","0.18"],["","0"],
+ ["0.18.0.1","0.18"],["0.18.0.0.0","0.18"],
+ ["0.18.FIX","0.18.Fix"],["0.18.A","0.18.b"],
+ ["0.18.a","0.18.b"],["0.18.ab","0.18.b"],["0.18.a","0.18.aa"],["0.18.-1","0.18.0"],["0.18.+1","0.18.1"],["0.18.1a","0.18.2"],
+ ["0.99999999999999999999","0.9223372036854775807"],["0.18446744073709551616","0.18446744073709551615"],["0.000099999999999999999999","0.99999999999999999999"],
+ ["0.٣","0.3"],["0.３","0.3"],["0.３","0.٣"],["0.٣","0.a"],
+ ["0.18.Ä","0.18.ä"],["0.18.İ","0.18.i"],["0.18.Σ","0.18.σ"],
+ ["0.18.�","0.18.\U01F600"],["0.18.\U01F600","0.18.\U01F601"]]
 
 static func release_version_order_matches_client(t) -> void:
  var name="release_version_order_matches_client"
@@ -968,9 +981,10 @@ static func release_version_order_matches_client(t) -> void:
  var text="".join(output)
  var lines=text.replace("\r","").split("\n")
  t.check(exit_code==0,"UPDATE "+name+": the pwsh order harness runs: exit="+str(exit_code)+" "+text.left(400))
- for pair in VERSION_ORDER_PAIRS:
-  var line=String(pair[0])+"|"+String(pair[1])+"="+str(signi(Manifest.compare(pair[0],pair[1])))
-  t.check(lines.has(line),"UPDATE "+name+": Compare-SpireVersion agrees with compare: expected "+line+" in "+text.left(400))
+ for index in VERSION_ORDER_PAIRS.size():
+  var pair=VERSION_ORDER_PAIRS[index]
+  var line=str(index)+"="+str(signi(Manifest.compare(pair[0],pair[1])))
+  t.check(lines.has(line),"UPDATE "+name+": Compare-SpireVersion agrees with compare on "+JSON.stringify(pair)+": expected "+line+" in "+text.left(400))
 
 # tools/export-patch.ps1 applies that order before anything else: the client's is_newer(to, baseline)
 # never mounts a target that is not newer than its base, so neither mode may produce one.

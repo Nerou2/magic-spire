@@ -29,8 +29,14 @@ function Compare-SpireVersion {
         $b = Get-SpireVersionSegment $(if ($index -lt $second.Count) { $second[$index] } else { '' })
         if ($a[0] -ne $b[0]) { return $(if ($a[0] -gt $b[0]) { 1 } else { -1 }) }
         if ($a[0] -eq 0 -and $a[1].Length -ne $b[1].Length) { return $(if ($a[1].Length -gt $b[1].Length) { 1 } else { -1 }) }
-        $order = [string]::CompareOrdinal($a[1], $b[1])
-        if ($order -ne 0) { return $(if ($order -gt 0) { 1 } else { -1 }) }
+        # Code point order, as GDScript String comparison: UTF-16 unit order (CompareOrdinal) would
+        # put a supplementary character (surrogate pair) before U+E000..U+FFFF.
+        $x = @($a[1].EnumerateRunes())
+        $y = @($b[1].EnumerateRunes())
+        for ($at = 0; $at -lt [Math]::Min($x.Count, $y.Count); $at++) {
+            if ($x[$at].Value -ne $y[$at].Value) { return $(if ($x[$at].Value -gt $y[$at].Value) { 1 } else { -1 }) }
+        }
+        if ($x.Count -ne $y.Count) { return $(if ($x.Count -gt $y.Count) { 1 } else { -1 }) }
     }
     return 0
 }
@@ -38,7 +44,13 @@ function Compare-SpireVersion {
 # @(0, canonical digits) for a numeric segment, @(1, lower-case text) otherwise.
 function Get-SpireVersionSegment {
     param([string]$Value)
-    $text = $Value.Trim([char[]](0..32)).ToLowerInvariant()
+    # Lower-cased per code point like String.to_lower: invariant simple lower case, except that
+    # .NET keeps U+0130 (capital I with dot) unchanged where Godot maps it to "i".
+    $lower = [Text.StringBuilder]::new()
+    foreach ($rune in $Value.Trim([char[]](0..32)).EnumerateRunes()) {
+        [void]$lower.Append($(if ($rune.Value -eq 0x130) { 'i' } else { [Text.Rune]::ToLowerInvariant($rune).ToString() }))
+    }
+    $text = $lower.ToString()
     if (-not $text) { return , @(0, '0') }
     if ($text -cnotmatch '^[0-9]+\z') { return , @(1, $text) }
     $digits = $text.TrimStart('0')
