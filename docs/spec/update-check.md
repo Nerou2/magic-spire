@@ -149,7 +149,7 @@ static func document(bytes: PackedByteArray) -> Variant                         
   5. 通过后 `begin_mount` 落盘标记，再调挂载器；引擎返回 `true` 才 `record_mounted(to)`；返回 `false` → `mark_failed` 并换下一个。
   6. 都不行则以基线进入，有效版本等于基线。
 - 同一时刻只挂载一个补丁：`pending` 通过则 `active` 不挂载；`mark_boot_succeeded` 之后 `patches/` 只剩被提升的那个包。
-  仍可能用作回退的包，只在不再指向它的状态落盘之后才删：提升写盘失败时，盘上的旧 `active` 与它的包原样保留，下次启动照常回退。
+  仍可能用作回退的包，只在不再指向它的状态落盘之后才删：提升写盘失败时，盘上的旧 `active` 与它的包原样保留；`mounting` 标记也没清掉，下次启动按遗留标记把新版本记入 `failed`，回到旧 `active`（保守降级）。
   `mark_failed` 删的是判定失败的包、`reset_for_baseline` 删的是旧基线的包，二者都不再可能被挂载，先删后写不影响回退。
 - 非玩家会话：`--script` 运行（用例、探针、工具）不挂载、不碰状态、不切场景，有效版本等于基线；
   没有 `pc` 特性的平台（Android）只切场景，不挂载。
