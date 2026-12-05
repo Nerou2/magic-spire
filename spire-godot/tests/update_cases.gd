@@ -919,6 +919,8 @@ static func export_patch_engine_error_log_is_failure(t) -> void:
 # docs/spec/update-check.md「发布侧脚本」: the real tools/update-manifest-check.ps1 judges each
 # fixture through a pwsh harness (tests/fixtures/update/manifest-check/assert-manifest.ps1); the
 # harness prints the rejection text the tool throws, and each rule is named by a fragment of it.
+# good.json is the in-grammar positive; bad-from-grammar and bad-latest-grammar are versions
+# outside the release grammar (Test-SpireReleaseVersion) refused on read-back.
 const MANIFEST_CHECK_DIRECTORY=FIXTURE_DIRECTORY+"manifest-check/"
 const MANIFEST_CHECK_TOOL="res://tools/update-manifest-check.ps1"
 const MANIFEST_CHECK_REJECTIONS={
@@ -934,6 +936,9 @@ const MANIFEST_CHECK_REJECTIONS={
  "bad-sha-newline":"sha256 must be 64 lower-case hex digits",
  "bad-pair-twice":"names the pair 0.18.4 -> 0.18.5 twice",
  "bad-to-not-newer":"is not newer than its from",
+ "bad-to-equal-from":"is not newer than its from",
+ "bad-from-grammar":"from '0.18.4-rc1' does not match the release version grammar",
+ "bad-latest-grammar":"latest.version 'v0.18.5' does not match the release version grammar",
 }
 
 static func manifest_check_run(fixture: String) -> Dictionary:
@@ -957,19 +962,15 @@ static func update_manifest_patch_entries_are_judged(t) -> void:
 # nothing itself); every pair must get the same answer from both.
 const VERSION_ORDER_HARNESS="res://tests/fixtures/update/manifest-check/compare-versions.ps1"
 const VERSION_ORDER_PAIRS=[["0.18.4","0.18.4"],["0.18.3","0.18.4"],["0.18.5","0.18.4"],["0.18","0.18.0"],["0.18.0.0","0.18"],["0.19","0.18.99"],["0.18.10","0.18.9"],["0.18.3.fix","0.18.3"],["0.18.3","0.18.3.fix"],["0.18.3.fix","0.18.4"],["0.18.3.FIX","0.18.3.fix"],["0.018.4","0.18.4"],["1.0","0.99.99"],
- # Input domains where the two sides could part: surrounding whitespace, leading zeros, empty
- # segments, segment count, case, text against text, digits past int64, non-ASCII digits,
- # non-ASCII case and text beyond the BMP (code point order, not UTF-16 unit order).
- [" 0.18.4 ","0.18.4"],["0.18.\t4","0.18.4"],["0.18.4\n","0.18.5"],["0.18. 4","0.18.4"],
+ # Forms the comparator still meets inside or next to the release grammar (it checks no grammar
+ # itself): leading zeros, empty segments, segment count, .fix case, digits past int64. Versions
+ # outside the grammar (whitespace, other text, non-ASCII) never reach it: Test-SpireReleaseVersion
+ # refuses them first, so they are not compared here.
  ["0.018","0.18"],["00.18","0.18"],["0.000","0.0"],
  ["0..18","0.0.18"],["0.18.","0.18"],["0.18.","0.18.1"],[".18","0.18"],["","0"],
  ["0.18.0.1","0.18"],["0.18.0.0.0","0.18"],
- ["0.18.FIX","0.18.Fix"],["0.18.A","0.18.b"],
- ["0.18.a","0.18.b"],["0.18.ab","0.18.b"],["0.18.a","0.18.aa"],["0.18.-1","0.18.0"],["0.18.+1","0.18.1"],["0.18.1a","0.18.2"],
- ["0.99999999999999999999","0.9223372036854775807"],["0.18446744073709551616","0.18446744073709551615"],["0.000099999999999999999999","0.99999999999999999999"],
- ["0.٣","0.3"],["0.３","0.3"],["0.３","0.٣"],["0.٣","0.a"],
- ["0.18.Ä","0.18.ä"],["0.18.İ","0.18.i"],["0.18.Σ","0.18.σ"],
- ["0.18.�","0.18.\U01F600"],["0.18.\U01F600","0.18.\U01F601"]]
+ ["0.18.FIX","0.18.Fix"],["0.18.fix","0.18.FIX"],
+ ["0.99999999999999999999","0.9223372036854775807"],["0.18446744073709551616","0.18446744073709551615"],["0.000099999999999999999999","0.99999999999999999999"]]
 
 static func release_version_order_matches_client(t) -> void:
  var name="release_version_order_matches_client"

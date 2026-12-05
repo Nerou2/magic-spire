@@ -7,19 +7,34 @@
 #    edited by hand after generation (say, notes grown past the limit) is refused instead of being
 #    signed and then silently rejected by every client (update/update_manifest.gd::evaluate).
 # Checked, in this order: 1..65536 bytes (the client's MAX_BYTES), no UTF-8 BOM, no CR, strict
-# UTF-8, strict JSON, at least one platform, every platform's full.url and full.mirror start
+# UTF-8, strict JSON, latest.version in the release grammar (Test-SpireReleaseVersion), at least one platform, every platform's full.url and full.mirror start
 # with https://, and every patches[] entry of every platform is one the client can accept: from and
-# to non-empty strings, to == latest.version, to strictly newer than from (Compare-SpireVersion), url and mirror https://, bytes a whole number in
+# to non-empty strings, from in the release grammar, to == latest.version, to strictly newer than from (Compare-SpireVersion), url and mirror https://, bytes a whole number in
 # (0, 256 MiB] (update/update_manifest.gd::MAX_PATCH_BYTES), sha256 64 lower-case hex digits, and no
 # (from, to) pair twice. Any failure throws. Dot-sourcing this file only defines the functions.
 
+# The one release version grammar. Every release-side version that reaches Compare-SpireVersion
+# passes it first: tools/export-patch.ps1 (-BaseVersion and project.godot config/version),
+# tools/update-manifest.ps1 (-Version, before anything is written) and Assert-UpdateManifest below
+# (latest.version and each patch from/to, read back). No other copy of this pattern may exist.
+$SpireReleaseVersionCore = '[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:\.fix)?'
+
+# True when $Value is exactly one release version (\z, not $: `$` also matches before a final LF).
+function Test-SpireReleaseVersion {
+    param([string]$Value)
+    return $Value -cmatch ('^' + $SpireReleaseVersionCore + '\z')
+}
+
 # The one release-side version order: tools/export-patch.ps1, tools/update-manifest.ps1 (through
-# Assert-UpdateManifest) and this file all call it. It is the order of
+# Assert-UpdateManifest) and this file all call it. Within the release grammar it is the order of
 # update/update_manifest.gd::compare, segment by segment: split on "."; a missing or empty segment is
 # numeric 0 ("0.18" == "0.18.0"); a segment of only 0-9 is numeric, compared as a digit string with
 # leading zeros dropped (more digits is larger, so no int64 overflow); any other segment is text,
-# lower-cased, and sorts after every numeric segment ("0.18.3.fix" > "0.18.3"). Surrounding
-# whitespace (code points up to U+0020, as strip_edges) is not part of a segment. Returns -1, 0 or 1.
+# lower-cased, and sorts after every numeric segment ("0.18.3.fix" > "0.18.3"). Returns -1, 0 or 1.
+# It serves the release grammar only: every input passed Test-SpireReleaseVersion, so text is
+# ASCII and ToLowerInvariant plus CompareOrdinal equal Godot's to_lower and code point order there.
+# Following Godot's full Unicode case table instead would turn the check red on an engine or .NET
+# upgrade for versions no release can carry.
 function Compare-SpireVersion {
     param([string]$Left, [string]$Right)
     $first = $Left.Split('.')
@@ -29,14 +44,8 @@ function Compare-SpireVersion {
         $b = Get-SpireVersionSegment $(if ($index -lt $second.Count) { $second[$index] } else { '' })
         if ($a[0] -ne $b[0]) { return $(if ($a[0] -gt $b[0]) { 1 } else { -1 }) }
         if ($a[0] -eq 0 -and $a[1].Length -ne $b[1].Length) { return $(if ($a[1].Length -gt $b[1].Length) { 1 } else { -1 }) }
-        # Code point order, as GDScript String comparison: UTF-16 unit order (CompareOrdinal) would
-        # put a supplementary character (surrogate pair) before U+E000..U+FFFF.
-        $x = @($a[1].EnumerateRunes())
-        $y = @($b[1].EnumerateRunes())
-        for ($at = 0; $at -lt [Math]::Min($x.Count, $y.Count); $at++) {
-            if ($x[$at].Value -ne $y[$at].Value) { return $(if ($x[$at].Value -gt $y[$at].Value) { 1 } else { -1 }) }
-        }
-        if ($x.Count -ne $y.Count) { return $(if ($x.Count -gt $y.Count) { 1 } else { -1 }) }
+        $order = [string]::CompareOrdinal($a[1], $b[1])
+        if ($order -ne 0) { return $(if ($order -gt 0) { 1 } else { -1 }) }
     }
     return 0
 }
@@ -44,13 +53,7 @@ function Compare-SpireVersion {
 # @(0, canonical digits) for a numeric segment, @(1, lower-case text) otherwise.
 function Get-SpireVersionSegment {
     param([string]$Value)
-    # Lower-cased per code point like String.to_lower: invariant simple lower case, except that
-    # .NET keeps U+0130 (capital I with dot) unchanged where Godot maps it to "i".
-    $lower = [Text.StringBuilder]::new()
-    foreach ($rune in $Value.Trim([char[]](0..32)).EnumerateRunes()) {
-        [void]$lower.Append($(if ($rune.Value -eq 0x130) { 'i' } else { [Text.Rune]::ToLowerInvariant($rune).ToString() }))
-    }
-    $text = $lower.ToString()
+    $text = $Value.ToLowerInvariant()
     if (-not $text) { return , @(0, '0') }
     if ($text -cnotmatch '^[0-9]+\z') { return , @(1, $text) }
     $digits = $text.TrimStart('0')
@@ -85,6 +88,7 @@ function Assert-UpdateManifest {
         $platforms = @($document.RootElement.GetProperty('platforms').EnumerateObject())
         if ($platforms.Count -eq 0) { throw 'manifest names no platform.' }
         $latestVersion = $document.RootElement.GetProperty('latest').GetProperty('version').GetString()
+        if (-not (Test-SpireReleaseVersion $latestVersion)) { throw "manifest latest.version '$latestVersion' does not match the release version grammar." }
         foreach ($platform in $platforms) {
             $full = $platform.Value.GetProperty('full')
             foreach ($field in @('url', 'mirror')) {
@@ -105,6 +109,7 @@ function Assert-UpdateManifest {
                     $from = (Get-ManifestMember $entry 'from' String $place).GetString()
                     $to = (Get-ManifestMember $entry 'to' String $place).GetString()
                     if (-not $from -or -not $to) { throw "manifest $place has an empty from or to." }
+                    if (-not (Test-SpireReleaseVersion $from)) { throw "manifest $place.from '$from' does not match the release version grammar." }
                     if ($to -cne $latestVersion) { throw "manifest $place.to is '$to', not latest.version '$latestVersion'." }
                     if ((Compare-SpireVersion $to $from) -le 0) { throw "manifest $place.to '$to' is not newer than its from '$from'; the client never mounts such a patch." }
                     foreach ($field in @('url', 'mirror')) {
