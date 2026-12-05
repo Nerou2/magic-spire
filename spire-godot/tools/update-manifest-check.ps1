@@ -16,7 +16,9 @@
 # The one release version grammar. Every release-side version that reaches Compare-SpireVersion
 # passes it first: tools/export-patch.ps1 (-BaseVersion and project.godot config/version),
 # tools/update-manifest.ps1 (-Version, before anything is written) and Assert-UpdateManifest below
-# (latest.version and each patch from/to, read back). No other copy of this pattern may exist.
+# (latest.version and each patch from/to, read back). This file is the only
+# definition for the release-side patch and manifest scripts; tools/package.ps1 keeps one same-text copy
+# (it does not dot-source this file), and the two must stay identical.
 $SpireReleaseVersionCore = '[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:\.fix)?'
 
 # True when $Value is exactly one release version (\z, not $: `$` also matches before a final LF).
