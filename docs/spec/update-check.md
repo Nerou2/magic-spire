@@ -122,7 +122,7 @@ func write_state(state: Dictionary) -> bool     # 状态的唯一写入：临时
 func patch_path(to: String) -> String           # patches/<to>.pck；版本不合文法时返回 ""，版本变成路径只在这里
 func mark_failed(to: String) -> void            # 记入 failed、丢弃点名它的条目、删除其包；幂等
 func begin_mount(to: String) -> bool            # 落盘 mounting 标记；写不进去时调用方不得挂载
-func mark_boot_succeeded() -> void              # 清标记；提升本进程已挂载的 pending；删除没有条目指向的包
+func mark_boot_succeeded() -> void              # 清标记；提升本进程已挂载的 pending；提升后的状态写盘成功才删除没有条目指向的包，写盘失败则不删任何包
 func reset_for_baseline() -> void               # 清空 patches/、staging/ 与状态，并记下当前基线
 func clear_staging() -> void                    # 清除 staging/ 下的残留
 func staging_path(to: String) -> String         # staging/<to>.pck.part（并确保 staging/ 存在）；版本不合文法或建不出目录时返回 ""；下载只能写这个路径
@@ -164,9 +164,15 @@ static func document(bytes: PackedByteArray) -> Variant                         
   5. 通过后 `begin_mount` 落盘标记，再调挂载器；引擎返回 `true` 才 `record_mounted(to)`；返回 `false` → `mark_failed` 并换下一个。
   6. 都不行则以基线进入，有效版本等于基线。
 - 同一时刻只挂载一个补丁：`pending` 通过则 `active` 不挂载；`mark_boot_succeeded` 之后 `patches/` 只剩被提升的那个包。
+  仍可能用作回退的包，只在不再指向它的状态落盘之后才删：提升写盘失败时，盘上的旧 `active` 与它的包原样保留；`mounting` 标记也没清掉，下次启动按遗留标记把新版本记入 `failed`，回到旧 `active`（保守降级）。
+  `mark_failed` 删的是判定失败的包、`reset_for_baseline` 删的是旧基线的包，二者都不再可能被挂载，先删后写不影响回退。
 - 非玩家会话：`--script` 运行（用例、探针、工具）不挂载、不碰状态、不切场景，有效版本等于基线；
   没有 `pc` 特性的平台（Android）只切场景，不挂载。
 - 挂载与状态读取的任何失败都不弹窗、不影响进入游戏；失败只体现为「以基线进入」与 `failed` 里多一条。
+- 信任边界：签名只保护联网取得的内容（清单由 `spire-godot/update/update_manifest.gd::evaluate` 验签，补丁条目的大小与摘要随清单一起被签名）；
+  启动挂载信任本机用户目录，不重验签名。`verify_patch_file` 只防半截或损坏的包，不防本机改写。
+  这是有意的取舍：能改写 `user://updates/` 的人同样能改写游戏目录里的主包与存档，挂载的代码也以同一用户身份运行，不越过任何权限边界；
+  本机改动（包括玩家自制的补丁）视同玩家自己改游戏，不在防护范围内。
 
 
 ## 补丁条目匹配
@@ -392,7 +398,8 @@ func _on_update_download_progress(received: int, total: int) -> void  # 只改�
 
 - 补丁生成（`spire-godot/tools/export-patch.ps1`，可选；只在打包机上运行）：补丁是对**基线发行包**的累计差量，所以基线发行包
   （`tools/package.ps1` 的产出：恰有一个顶层主 `.pck`，加上逐文件 `bytes`／`sha256` 的 `manifest.json`）必须在仓外归档，丢失即无法为该基线出补丁。
-  目标版本取 `-ProjectRoot`（默认本仓 `spire-godot/`）`project.godot` 的 `config/version`（与 `tools/package.ps1` 同一正则），须不同于 `-BaseVersion`。
+  目标版本取 `-ProjectRoot`（默认本仓 `spire-godot/`）`project.godot` 的 `config/version`（与 `tools/package.ps1` 同一正则），须按客户端 `compare` 的序严格新于 `-BaseVersion`
+  （发布侧唯一的版本比较入口 `spire-godot/tools/update-manifest-check.ps1::Compare-SpireVersion`）；不新于即打印 `PATCH REFUSED: version: …`、退出码 1，`-CheckOnly` 同样拒绝。
   顺序：参数 → 可行性判定 → （`-CheckOnly` 到此为止）内容包根断言 → 引擎导出到暂存目录 → 哈希 → 暂存目录改名为 `-Out`；`-Out` 必须是尚不存在的目录。判定命中或任何步骤失败都
   打印 `PATCH REFUSED: <门>: <说明>`／`PATCH EXPORT FAILED: …`、退出码 1，且不留 `-Out` 与暂存目录；`-CheckOnly` 只判定，不起导出、不写任何文件。
 - 基线源取自基线版本的 git 对象（`git show <引用>:<路径>`；引用默认版本标签 `v<BaseVersion>`，可用 `-BaseRef` 指定），不读工作区：
@@ -422,6 +429,9 @@ func _on_update_download_progress(received: int, total: int) -> void  # 只改�
   `--export-patch <preset> <path>` 「Export pack with changed files only」，`--patches <paths>` 「List of patches to use with --export-patch. The list is comma-separated.」），
   引擎退出码非零、产物缺失或为空、日志含 `ERROR:` 都算失败。输出 `patch-<from>-<to>.pck` 与 `patch-<from>-<to>.json`
   （`from`、`to`、`bytes`、`sha256`）；**补丁的哈希只在这里算一次**，`update-manifest.ps1` 只复制它。
+- 发布文法：发布侧所有进入版本比较的版本串（`export-patch.ps1` 的 `-BaseVersion` 与 `config/version`、`update-manifest.ps1` 的 `-Version`、回读时的 `latest.version` 与补丁 `from`／`to`）
+  都先过 `spire-godot/tools/update-manifest-check.ps1::Test-SpireReleaseVersion`（二到三个十进制段，可再加 `.fix`；是客户端 `valid_version` 的子集），不合即拒绝，`update-manifest.ps1` 在写出任何文件之前拒绝。
+  `Compare-SpireVersion` 只在这个文法内与客户端 `compare` 同序，不跟随 Godot 或 .NET 的 Unicode 大小写表：文法外的输入到不了它，判据也就不随引擎升级漂移。
 - 生成：字段与「输入域」逐项一致；`issued` 取生成时刻的 UTC（`yyyy-MM-ddTHH:mm:ssZ`），`patches` 默认为 `[]`，只有 `windows-x64` 可以带补丁条目；
   平台按需给一组或两组，一组的三个参数缺一即拒绝，至少要有一个平台。`-Serial` 只收整数或十进制数字串
   （1–2147483647），`1.5`、`'1.5'` 之类直接拒绝，不取整；Android 包清单的 `sha256` 必须恰好是
@@ -438,8 +448,8 @@ func _on_update_download_progress(received: int, total: int) -> void  # 只改�
   `tools/package.ps1` 之后人工打成，流水线里没有它的哈希，`update-manifest.ps1` 是计算它的唯一位置
   （`Get-FileHash`，一次）。补丁条目的 `from`／`to`／`bytes`／`sha256` 取自 `export-patch.ps1` 写的元信息 JSON，不重算；`url`／`mirror`
   是每个补丁的 `-WindowsPatchUrl`／`-WindowsPatchMirror`（维护者存储桶直链为主，GitHub Releases 作镜像；本契约只要求两者都是 `https://`）。
-- 生成自检：先写临时文件再回读，核对 UTF-8 无 BOM、LF、严格 JSON、不超过 65536 字节、每个平台的
-  `url`／`mirror` 都以 `https://` 开头，且每个补丁条目都是客户端能接受的（`from`／`to` 非空、`to` 等于 `latest.version`、`url`／`mirror` 为 `https://`、
+- 生成自检：先写临时文件再回读，核对 UTF-8 无 BOM、LF、严格 JSON、不超过 65536 字节、`latest.version` 合发布文法、每个平台的
+  `url`／`mirror` 都以 `https://` 开头，且每个补丁条目都是客户端能接受的（`from`／`to` 非空且合发布文法、`to` 等于 `latest.version`、`to` 按 `Compare-SpireVersion` 严格新于 `from`、`url`／`mirror` 为 `https://`、
   `bytes` 为 (0, 256 MiB] 的整数、`sha256` 为 64 位小写十六进制、同一平台内 `(from, to)` 不重复）；任一不满足即抛错，不留输出文件。这份回读自检只有一份实现
   `tools/update-manifest-check.ps1::Assert-UpdateManifest`，两份脚本 dot-source 共用。
 - 签名：对清单原始字节做 `openssl dgst -sha256 -sign`（RSA PKCS#1 v1.5 + SHA-256），再用

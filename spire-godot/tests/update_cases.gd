@@ -92,6 +92,8 @@ static func run(t) -> void:
  export_patch_engine_failure_leaves_nothing(t)
  export_patch_engine_error_log_is_failure(t)
  update_manifest_patch_entries_are_judged(t)
+ release_version_order_matches_client(t)
+ export_patch_refuses_target_not_newer(t)
  settings_toggle_uses_one_store(t)
  manifest_size_and_shape_domain(t,pair,keys)
  manifest_link_domain(t,pair,keys)
@@ -105,6 +107,7 @@ static func run(t) -> void:
  boot_skips_bad_patch_and_records_failure(t)
  boot_resets_on_baseline_change(t)
  boot_replaces_active_with_pending(t)
+ boot_keeps_fallback_when_promotion_unwritable(t)
  boot_falls_back_to_active_when_pending_fails(t)
  boot_skips_crash_residue(t)
  boot_skips_failed_version(t)
@@ -942,6 +945,8 @@ static func export_patch_engine_error_log_is_failure(t) -> void:
 # docs/spec/update-check.md「发布侧脚本」: the real tools/update-manifest-check.ps1 judges each
 # fixture through a pwsh harness (tests/fixtures/update/manifest-check/assert-manifest.ps1); the
 # harness prints the rejection text the tool throws, and each rule is named by a fragment of it.
+# good.json is the in-grammar positive; bad-from-grammar and bad-latest-grammar are versions
+# outside the release grammar (Test-SpireReleaseVersion) refused on read-back.
 const MANIFEST_CHECK_DIRECTORY=FIXTURE_DIRECTORY+"manifest-check/"
 const MANIFEST_CHECK_TOOL="res://tools/update-manifest-check.ps1"
 const MANIFEST_CHECK_REJECTIONS={
@@ -956,6 +961,10 @@ const MANIFEST_CHECK_REJECTIONS={
  "bad-sha-short":"sha256 must be 64 lower-case hex digits",
  "bad-sha-newline":"sha256 must be 64 lower-case hex digits",
  "bad-pair-twice":"names the pair 0.18.4 -> 0.18.5 twice",
+ "bad-to-not-newer":"is not newer than its from",
+ "bad-to-equal-from":"is not newer than its from",
+ "bad-from-grammar":"from '0.18.4-rc1' does not match the release version grammar",
+ "bad-latest-grammar":"latest.version 'v0.18.5' does not match the release version grammar",
 }
 
 static func manifest_check_run(fixture: String) -> Dictionary:
@@ -972,6 +981,51 @@ static func update_manifest_patch_entries_are_judged(t) -> void:
  for fixture in MANIFEST_CHECK_REJECTIONS:
   run=manifest_check_run(fixture)
   t.check(run.exit!=0 and String(run.output).contains("MANIFEST REJECTED") and String(run.output).contains(String(MANIFEST_CHECK_REJECTIONS[fixture])),"UPDATE "+name+": "+fixture+" is rejected for its own rule: exit="+str(run.exit)+" "+String(run.output).left(400))
+
+# docs/spec/update-check.md「发布侧脚本」: the release side orders versions exactly as the client
+# does. One table drives update_manifest.gd::compare and the real
+# tools/update-manifest-check.ps1::Compare-SpireVersion (through a pwsh harness that orders
+# nothing itself); every pair must get the same answer from both.
+const VERSION_ORDER_HARNESS="res://tests/fixtures/update/manifest-check/compare-versions.ps1"
+const VERSION_ORDER_PAIRS=[["0.18.4","0.18.4"],["0.18.3","0.18.4"],["0.18.5","0.18.4"],["0.18","0.18.0"],["0.18.0.0","0.18"],["0.19","0.18.99"],["0.18.10","0.18.9"],["0.18.3.fix","0.18.3"],["0.18.3","0.18.3.fix"],["0.18.3.fix","0.18.4"],["0.18.3.FIX","0.18.3.fix"],["0.018.4","0.18.4"],["1.0","0.99.99"],
+ # Forms the comparator still meets inside or next to the release grammar (it checks no grammar
+ # itself): leading zeros, empty segments, segment count, .fix case, digits past int64. Versions
+ # outside the grammar (whitespace, other text, non-ASCII) never reach it: Test-SpireReleaseVersion
+ # refuses them first, so they are not compared here.
+ ["0.018","0.18"],["00.18","0.18"],["0.000","0.0"],
+ ["0..18","0.0.18"],["0.18.","0.18"],["0.18.","0.18.1"],[".18","0.18"],["","0"],
+ ["0.18.0.1","0.18"],["0.18.0.0.0","0.18"],
+ ["0.18.FIX","0.18.Fix"],["0.18.fix","0.18.FIX"],
+ ["0.99999999999999999999","0.9223372036854775807"],["0.18446744073709551616","0.18446744073709551615"],["0.000099999999999999999999","0.99999999999999999999"]]
+
+static func release_version_order_matches_client(t) -> void:
+ var name="release_version_order_matches_client"
+ var joined=[]
+ for pair in VERSION_ORDER_PAIRS: joined.append(String(pair[0])+"|"+String(pair[1]))
+ var output=[]
+ var exit_code=OS.execute("pwsh",PackedStringArray(["-NoProfile","-File",ProjectSettings.globalize_path(VERSION_ORDER_HARNESS),
+  "-Check",ProjectSettings.globalize_path(MANIFEST_CHECK_TOOL),"-Pairs",";".join(joined)]),output,true)
+ var text="".join(output)
+ var lines=text.replace("\r","").split("\n")
+ t.check(exit_code==0,"UPDATE "+name+": the pwsh order harness runs: exit="+str(exit_code)+" "+text.left(400))
+ for index in VERSION_ORDER_PAIRS.size():
+  var pair=VERSION_ORDER_PAIRS[index]
+  var line=str(index)+"="+str(signi(Manifest.compare(pair[0],pair[1])))
+  t.check(lines.has(line),"UPDATE "+name+": Compare-SpireVersion agrees with compare on "+JSON.stringify(pair)+": expected "+line+" in "+text.left(400))
+
+# tools/export-patch.ps1 applies that order before anything else: the client's is_newer(to, baseline)
+# never mounts a target that is not newer than its base, so neither mode may produce one.
+static func export_patch_refuses_target_not_newer(t) -> void:
+ var name="export_patch_refuses_target_not_newer"
+ var refusals={"a lower target":"0.18.6","an equal target":EXPORT_TARGET,"a target below its .fix base":EXPORT_TARGET+".fix"}
+ for label in refusals:
+  for switches in [["-CheckOnly"],[]]:
+   var world=export_world("order-"+str(refusals.keys().find(label))+"-"+str(switches.size()))
+   var run=export_run(world,switches,{"-BaseVersion":refusals[label]})
+   t.check(run.exit!=0 and String(run.output).contains("PATCH REFUSED: version: the project version "+EXPORT_TARGET+" is not newer than -BaseVersion "+String(refusals[label])),"UPDATE "+name+": "+label+" is refused "+("judging" if switches.size()>0 else "exporting")+": exit="+str(run.exit)+" "+String(run.output).left(400))
+   t.check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(world.out)),"UPDATE "+name+": "+label+" leaves no output directory")
+ var newer=export_run(export_world("order-newer"),["-CheckOnly"])
+ t.check(newer.exit==0 and String(newer.output).contains("PATCH FEASIBLE: "+EXPORT_BASE+" -> "+EXPORT_TARGET),"UPDATE "+name+": a newer target passes the version judgement: exit="+str(newer.exit)+" "+String(newer.output).left(400))
 
 # One key in the existing file, no second store and no new user:// file.
 static func settings_toggle_uses_one_store(t) -> void:
@@ -1287,6 +1341,32 @@ static func boot_replaces_active_with_pending(t) -> void:
  var state=store.load_state()
  t.check(boot_names(store.root.path_join("patches"))==[PATCH_B+".pck"],"UPDATE boot_replaces_active_with_pending: patches/ keeps only the new pack after the session proves itself: "+str(boot_names(store.root.path_join("patches"))))
  t.check(String(state.active.get("to",""))==PATCH_B and state.pending.is_empty(),"UPDATE boot_replaces_active_with_pending: the replaced active entry is gone: "+str(state))
+ Store.record_mounted("")
+
+# The promotion cannot be written: the on-disk state still names the old active pack as the
+# fallback, so no pack is deleted and the state is unchanged. Once the write succeeds, the pack
+# that no entry names any more is deleted as usual.
+static func boot_keeps_fallback_when_promotion_unwritable(t) -> void:
+ var modules=boot_modules(t,"boot_keeps_fallback_when_promotion_unwritable")
+ if modules.is_empty(): return
+ var Store=modules[0]
+ var Boot=modules[1]
+ var store=Store.new(boot_root("promote"))
+ var active=boot_entry(store,PATCH_A)
+ var pending=boot_entry(store,PATCH_B)
+ store.write_state(boot_state(Store.baseline_version(),active,pending))
+ Boot.start(store,recorder([]),true)
+ var state_path=store.root.path_join(Store.STATE_FILE)
+ var before=FileAccess.get_file_as_bytes(state_path)
+ var blocker=ProjectSettings.globalize_path(state_path+".tmp")
+ DirAccess.make_dir_absolute(blocker)
+ store.mark_boot_succeeded()
+ DirAccess.remove_absolute(blocker)
+ t.check(boot_names(store.root.path_join("patches"))==[PATCH_A+".pck",PATCH_B+".pck"],"UPDATE boot_keeps_fallback_when_promotion_unwritable: a failed promotion write deletes no pack: "+str(boot_names(store.root.path_join("patches"))))
+ t.check(FileAccess.get_file_as_bytes(state_path)==before,"UPDATE boot_keeps_fallback_when_promotion_unwritable: a failed promotion write leaves the on-disk state unchanged: "+str(store.load_state()))
+ store.mark_boot_succeeded()
+ var state=store.load_state()
+ t.check(String(state.active.get("to",""))==PATCH_B and state.pending.is_empty() and boot_names(store.root.path_join("patches"))==[PATCH_B+".pck"],"UPDATE boot_keeps_fallback_when_promotion_unwritable: a written promotion deletes the pack no entry names: "+str(state)+" "+str(boot_names(store.root.path_join("patches"))))
  Store.record_mounted("")
 
 # Pending is broken, active is sound.

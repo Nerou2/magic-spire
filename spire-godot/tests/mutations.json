@@ -1129,6 +1129,12 @@
       "replace": "  store.begin_mount(to)",
       "suite": "update"
     },
+    "boot_keeps_fallback_when_promotion_unwritable": {
+      "file": "update/update_store.gd",
+      "find": " if changed and not write_state(state): return",
+      "replace": " if changed: write_state(state)",
+      "suite": "update"
+    },
     "boot_keeps_candidate_when_marker_unwritable": {
       "file": "update/boot.gd",
       "find": "  if not store.begin_mount(to): continue",
@@ -1218,6 +1224,18 @@
       "file": "tools/update-manifest-check.ps1",
       "find": "$link = (Get-ManifestMember $entry $field String $place).GetString()",
       "replace": "$link = if ($field -eq 'mirror') { 'https://unchecked.invalid' } else { (Get-ManifestMember $entry $field String $place).GetString() }",
+      "suite": "update"
+    },
+    "release_version_order_matches_client": {
+      "file": "tools/update-manifest-check.ps1",
+      "find": "if ($a[0] -eq 0 -and $a[1].Length -ne $b[1].Length) { return $(if ($a[1].Length -gt $b[1].Length) { 1 } else { -1 }) }",
+      "replace": "$null = $a",
+      "suite": "update"
+    },
+    "export_patch_refuses_target_not_newer": {
+      "file": "tools/export-patch.ps1",
+      "find": "if ((Compare-SpireVersion $targetVersion $BaseVersion) -le 0) {",
+      "replace": "if ((Compare-SpireVersion $targetVersion $BaseVersion) -eq 0) {",
       "suite": "update"
     },
     "export_patch_engine_failure_leaves_nothing": {

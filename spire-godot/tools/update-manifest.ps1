@@ -82,7 +82,9 @@ function Add-Platform {
 }
 
 # ---- parameters: nothing is read yet ----
-if (-not $Version.Trim() -or $Version -match '\s') { throw "-Version must be one token without whitespace: '$Version'" }
+# The release version grammar (update-manifest-check.ps1::Test-SpireReleaseVersion), the same one
+# Assert-UpdateManifest applies to latest.version on read-back; refused before anything is written.
+if (-not (Test-SpireReleaseVersion $Version)) { throw "-Version does not match the release version grammar: '$Version'" }
 # \z, not $: in .NET `$` also matches before a final line feed, so 'k1\n' would pass and the
 # signer would refuse the manifest only after it had been written.
 if ($KeyId -cnotmatch '^[A-Za-z0-9_-]+\z') { throw "-KeyId may contain only letters, digits, '_' and '-': '$KeyId'" }

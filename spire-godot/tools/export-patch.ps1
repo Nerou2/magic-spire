@@ -39,26 +39,29 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'export-patch-feasibility.ps1')
 . (Join-Path $PSScriptRoot 'assert-packs-root.ps1')
+. (Join-Path $PSScriptRoot 'update-manifest-check.ps1')
 $gameDirectory = if ($ProjectRoot) { $ProjectRoot } else { Split-Path -Parent $PSScriptRoot }
-# One spelling of a release version: the -BaseVersion check and the config/version read below share it.
-$versionCore = '[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:\.fix)?'
-$versionPattern = '^' + $versionCore + '\z'
 
 foreach ($pair in @(@('BasePackage', $BasePackage), @('Out', $Out), @('ProjectRoot', $gameDirectory))) {
     if (-not [IO.Path]::IsPathFullyQualified($pair[1])) { throw "-$($pair[0]) must be an absolute path: $($pair[1])" }
 }
 if ($BaseSourceDirectory -and -not [IO.Path]::IsPathFullyQualified($BaseSourceDirectory)) { throw "-BaseSourceDirectory must be an absolute path: $BaseSourceDirectory" }
-if ($BaseVersion -cnotmatch $versionPattern) { throw "-BaseVersion is not a release version: '$BaseVersion'" }
+if (-not (Test-SpireReleaseVersion $BaseVersion)) { throw "-BaseVersion is not a release version: '$BaseVersion'" }
 if (-not (Test-Path -LiteralPath $BasePackage -PathType Container)) { throw "-BasePackage does not name a directory: $BasePackage" }
 if (Test-Path -LiteralPath $Out) { throw "-Out already exists and is never overwritten: $Out" }
 $outParent = Split-Path -Parent $Out
 if (-not (Test-Path -LiteralPath $outParent -PathType Container)) { throw "-Out names a directory that does not exist: $outParent" }
 $projectPath = Join-Path $gameDirectory 'project.godot'
 if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) { throw "no project.godot in -ProjectRoot: $gameDirectory" }
-$targetMatch = [regex]::Match((Read-PatchText $projectPath), '(?m)^config/version="(' + $versionCore + ')"')
+$targetMatch = [regex]::Match((Read-PatchText $projectPath), '(?m)^config/version="(' + $SpireReleaseVersionCore + ')"')
 if (-not $targetMatch.Success) { throw 'Project version is missing or invalid.' }
 $targetVersion = $targetMatch.Groups[1].Value
-if ($targetVersion -ceq $BaseVersion) { throw "the project is still at -BaseVersion $BaseVersion; a patch needs a newer target version" }
+# The client mounts a patch only when update/update_manifest.gd::is_newer(to, baseline); the same
+# order refuses here, in -CheckOnly and export alike, before anything is fetched or started.
+if ((Compare-SpireVersion $targetVersion $BaseVersion) -le 0) {
+    Write-Output "PATCH REFUSED: version: the project version $targetVersion is not newer than -BaseVersion $BaseVersion; a client never mounts such a patch"
+    exit 1
+}
 
 # ---- baseline sources: one place that fetches them ----
 function Get-GitBlob {
