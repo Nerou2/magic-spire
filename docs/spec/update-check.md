@@ -297,6 +297,9 @@ const MAX_PATCH_BYTES = 268435456    # 256 MiB
   `--export-patch <preset> <path>` 「Export pack with changed files only」，`--patches <paths>` 「List of patches to use with --export-patch. The list is comma-separated.」），
   引擎退出码非零、产物缺失或为空、日志含 `ERROR:` 都算失败。输出 `patch-<from>-<to>.pck` 与 `patch-<from>-<to>.json`
   （`from`、`to`、`bytes`、`sha256`）；**补丁的哈希只在这里算一次**，`update-manifest.ps1` 只复制它。
+- 发布文法：发布侧所有进入版本比较的版本串（`export-patch.ps1` 的 `-BaseVersion` 与 `config/version`、`update-manifest.ps1` 的 `-Version`、回读时的 `latest.version` 与补丁 `from`／`to`）
+  都先过 `spire-godot/tools/update-manifest-check.ps1::Test-SpireReleaseVersion`（二到三个十进制段，可再加 `.fix`；是客户端 `valid_version` 的子集），不合即拒绝，`update-manifest.ps1` 在写出任何文件之前拒绝。
+  `Compare-SpireVersion` 只在这个文法内与客户端 `compare` 同序，不跟随 Godot 或 .NET 的 Unicode 大小写表：文法外的输入到不了它，判据也就不随引擎升级漂移。
 - 生成：字段与「输入域」逐项一致；`issued` 取生成时刻的 UTC（`yyyy-MM-ddTHH:mm:ssZ`），`patches` 默认为 `[]`，只有 `windows-x64` 可以带补丁条目；
   平台按需给一组或两组，一组的三个参数缺一即拒绝，至少要有一个平台。`-Serial` 只收整数或十进制数字串
   （1–2147483647），`1.5`、`'1.5'` 之类直接拒绝，不取整；Android 包清单的 `sha256` 必须恰好是
@@ -313,8 +316,8 @@ const MAX_PATCH_BYTES = 268435456    # 256 MiB
   `tools/package.ps1` 之后人工打成，流水线里没有它的哈希，`update-manifest.ps1` 是计算它的唯一位置
   （`Get-FileHash`，一次）。补丁条目的 `from`／`to`／`bytes`／`sha256` 取自 `export-patch.ps1` 写的元信息 JSON，不重算；`url`／`mirror`
   是每个补丁的 `-WindowsPatchUrl`／`-WindowsPatchMirror`（维护者存储桶直链为主，GitHub Releases 作镜像；本契约只要求两者都是 `https://`）。
-- 生成自检：先写临时文件再回读，核对 UTF-8 无 BOM、LF、严格 JSON、不超过 65536 字节、每个平台的
-  `url`／`mirror` 都以 `https://` 开头，且每个补丁条目都是客户端能接受的（`from`／`to` 非空、`to` 等于 `latest.version`、`to` 按 `Compare-SpireVersion` 严格新于 `from`、`url`／`mirror` 为 `https://`、
+- 生成自检：先写临时文件再回读，核对 UTF-8 无 BOM、LF、严格 JSON、不超过 65536 字节、`latest.version` 合发布文法、每个平台的
+  `url`／`mirror` 都以 `https://` 开头，且每个补丁条目都是客户端能接受的（`from`／`to` 非空且合发布文法、`to` 等于 `latest.version`、`to` 按 `Compare-SpireVersion` 严格新于 `from`、`url`／`mirror` 为 `https://`、
   `bytes` 为 (0, 256 MiB] 的整数、`sha256` 为 64 位小写十六进制、同一平台内 `(from, to)` 不重复）；任一不满足即抛错，不留输出文件。这份回读自检只有一份实现
   `tools/update-manifest-check.ps1::Assert-UpdateManifest`，两份脚本 dot-source 共用。
 - 签名：对清单原始字节做 `openssl dgst -sha256 -sign`（RSA PKCS#1 v1.5 + SHA-256），再用
