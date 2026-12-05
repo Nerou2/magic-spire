@@ -1129,6 +1129,12 @@
       "replace": "  store.begin_mount(to)",
       "suite": "update"
     },
+    "boot_keeps_fallback_when_promotion_unwritable": {
+      "file": "update/update_store.gd",
+      "find": " if changed and not write_state(state): return",
+      "replace": " if changed: write_state(state)",
+      "suite": "update"
+    },
     "boot_keeps_candidate_when_marker_unwritable": {
       "file": "update/boot.gd",
       "find": "  if not store.begin_mount(to): continue",

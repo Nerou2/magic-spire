@@ -162,6 +162,8 @@ func begin_mount(to: String) -> bool:
 
 # The session proved itself (the host finished its startup restore): clear the marker, promote a
 # pending patch that this process really mounted, and delete every pack that no entry names.
+# Packs are deleted only after the state that stops naming them is on disk: when that write fails
+# nothing is deleted, so the pack the on-disk state still falls back to survives.
 func mark_boot_succeeded() -> void:
  var state=load_state()
  var changed=false
@@ -172,7 +174,7 @@ func mark_boot_succeeded() -> void:
   state.active=state.pending
   state.pending={}
   changed=true
- if changed: write_state(state)
+ if changed and not write_state(state): return
  var keep=[]
  for slot in ["active","pending"]:
   if not state[slot].is_empty(): keep.append(String(state[slot].to)+PATCH_SUFFIX)

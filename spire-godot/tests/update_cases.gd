@@ -107,6 +107,7 @@ static func run(t) -> void:
  boot_skips_bad_patch_and_records_failure(t)
  boot_resets_on_baseline_change(t)
  boot_replaces_active_with_pending(t)
+ boot_keeps_fallback_when_promotion_unwritable(t)
  boot_falls_back_to_active_when_pending_fails(t)
  boot_skips_crash_residue(t)
  boot_skips_failed_version(t)
@@ -1315,6 +1316,32 @@ static func boot_replaces_active_with_pending(t) -> void:
  var state=store.load_state()
  t.check(boot_names(store.root.path_join("patches"))==[PATCH_B+".pck"],"UPDATE boot_replaces_active_with_pending: patches/ keeps only the new pack after the session proves itself: "+str(boot_names(store.root.path_join("patches"))))
  t.check(String(state.active.get("to",""))==PATCH_B and state.pending.is_empty(),"UPDATE boot_replaces_active_with_pending: the replaced active entry is gone: "+str(state))
+ Store.record_mounted("")
+
+# The promotion cannot be written: the on-disk state still names the old active pack as the
+# fallback, so no pack is deleted and the state is unchanged. Once the write succeeds, the pack
+# that no entry names any more is deleted as usual.
+static func boot_keeps_fallback_when_promotion_unwritable(t) -> void:
+ var modules=boot_modules(t,"boot_keeps_fallback_when_promotion_unwritable")
+ if modules.is_empty(): return
+ var Store=modules[0]
+ var Boot=modules[1]
+ var store=Store.new(boot_root("promote"))
+ var active=boot_entry(store,PATCH_A)
+ var pending=boot_entry(store,PATCH_B)
+ store.write_state(boot_state(Store.baseline_version(),active,pending))
+ Boot.start(store,recorder([]),true)
+ var state_path=store.root.path_join(Store.STATE_FILE)
+ var before=FileAccess.get_file_as_bytes(state_path)
+ var blocker=ProjectSettings.globalize_path(state_path+".tmp")
+ DirAccess.make_dir_absolute(blocker)
+ store.mark_boot_succeeded()
+ DirAccess.remove_absolute(blocker)
+ t.check(boot_names(store.root.path_join("patches"))==[PATCH_A+".pck",PATCH_B+".pck"],"UPDATE boot_keeps_fallback_when_promotion_unwritable: a failed promotion write deletes no pack: "+str(boot_names(store.root.path_join("patches"))))
+ t.check(FileAccess.get_file_as_bytes(state_path)==before,"UPDATE boot_keeps_fallback_when_promotion_unwritable: a failed promotion write leaves the on-disk state unchanged: "+str(store.load_state()))
+ store.mark_boot_succeeded()
+ var state=store.load_state()
+ t.check(String(state.active.get("to",""))==PATCH_B and state.pending.is_empty() and boot_names(store.root.path_join("patches"))==[PATCH_B+".pck"],"UPDATE boot_keeps_fallback_when_promotion_unwritable: a written promotion deletes the pack no entry names: "+str(state)+" "+str(boot_names(store.root.path_join("patches"))))
  Store.record_mounted("")
 
 # Pending is broken, active is sound.
