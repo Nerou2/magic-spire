@@ -92,6 +92,8 @@ static func run(t) -> void:
  export_patch_engine_failure_leaves_nothing(t)
  export_patch_engine_error_log_is_failure(t)
  update_manifest_patch_entries_are_judged(t)
+ release_version_order_matches_client(t)
+ export_patch_refuses_target_not_newer(t)
  settings_toggle_uses_one_store(t)
  manifest_size_and_shape_domain(t,pair,keys)
  manifest_link_domain(t,pair,keys)
@@ -931,6 +933,7 @@ const MANIFEST_CHECK_REJECTIONS={
  "bad-sha-short":"sha256 must be 64 lower-case hex digits",
  "bad-sha-newline":"sha256 must be 64 lower-case hex digits",
  "bad-pair-twice":"names the pair 0.18.4 -> 0.18.5 twice",
+ "bad-to-not-newer":"is not newer than its from",
 }
 
 static func manifest_check_run(fixture: String) -> Dictionary:
@@ -947,6 +950,41 @@ static func update_manifest_patch_entries_are_judged(t) -> void:
  for fixture in MANIFEST_CHECK_REJECTIONS:
   run=manifest_check_run(fixture)
   t.check(run.exit!=0 and String(run.output).contains("MANIFEST REJECTED") and String(run.output).contains(String(MANIFEST_CHECK_REJECTIONS[fixture])),"UPDATE "+name+": "+fixture+" is rejected for its own rule: exit="+str(run.exit)+" "+String(run.output).left(400))
+
+# docs/spec/update-check.md「发布侧脚本」: the release side orders versions exactly as the client
+# does. One table drives update_manifest.gd::compare and the real
+# tools/update-manifest-check.ps1::Compare-SpireVersion (through a pwsh harness that orders
+# nothing itself); every pair must get the same answer from both.
+const VERSION_ORDER_HARNESS="res://tests/fixtures/update/manifest-check/compare-versions.ps1"
+const VERSION_ORDER_PAIRS=[["0.18.4","0.18.4"],["0.18.3","0.18.4"],["0.18.5","0.18.4"],["0.18","0.18.0"],["0.18.0.0","0.18"],["0.19","0.18.99"],["0.18.10","0.18.9"],["0.18.3.fix","0.18.3"],["0.18.3","0.18.3.fix"],["0.18.3.fix","0.18.4"],["0.18.3.FIX","0.18.3.fix"],["0.018.4","0.18.4"],["1.0","0.99.99"]]
+
+static func release_version_order_matches_client(t) -> void:
+ var name="release_version_order_matches_client"
+ var joined=[]
+ for pair in VERSION_ORDER_PAIRS: joined.append(String(pair[0])+"|"+String(pair[1]))
+ var output=[]
+ var exit_code=OS.execute("pwsh",PackedStringArray(["-NoProfile","-File",ProjectSettings.globalize_path(VERSION_ORDER_HARNESS),
+  "-Check",ProjectSettings.globalize_path(MANIFEST_CHECK_TOOL),"-Pairs",";".join(joined)]),output,true)
+ var text="".join(output)
+ var lines=text.replace("\r","").split("\n")
+ t.check(exit_code==0,"UPDATE "+name+": the pwsh order harness runs: exit="+str(exit_code)+" "+text.left(400))
+ for pair in VERSION_ORDER_PAIRS:
+  var line=String(pair[0])+"|"+String(pair[1])+"="+str(signi(Manifest.compare(pair[0],pair[1])))
+  t.check(lines.has(line),"UPDATE "+name+": Compare-SpireVersion agrees with compare: expected "+line+" in "+text.left(400))
+
+# tools/export-patch.ps1 applies that order before anything else: the client's is_newer(to, baseline)
+# never mounts a target that is not newer than its base, so neither mode may produce one.
+static func export_patch_refuses_target_not_newer(t) -> void:
+ var name="export_patch_refuses_target_not_newer"
+ var refusals={"a lower target":"0.18.6","an equal target":EXPORT_TARGET,"a target below its .fix base":EXPORT_TARGET+".fix"}
+ for label in refusals:
+  for switches in [["-CheckOnly"],[]]:
+   var world=export_world("order-"+str(refusals.keys().find(label))+"-"+str(switches.size()))
+   var run=export_run(world,switches,{"-BaseVersion":refusals[label]})
+   t.check(run.exit!=0 and String(run.output).contains("PATCH REFUSED: version: the project version "+EXPORT_TARGET+" is not newer than -BaseVersion "+String(refusals[label])),"UPDATE "+name+": "+label+" is refused "+("judging" if switches.size()>0 else "exporting")+": exit="+str(run.exit)+" "+String(run.output).left(400))
+   t.check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(world.out)),"UPDATE "+name+": "+label+" leaves no output directory")
+ var newer=export_run(export_world("order-newer"),["-CheckOnly"])
+ t.check(newer.exit==0 and String(newer.output).contains("PATCH FEASIBLE: "+EXPORT_BASE+" -> "+EXPORT_TARGET),"UPDATE "+name+": a newer target passes the version judgement: exit="+str(newer.exit)+" "+String(newer.output).left(400))
 
 # One key in the existing file, no second store and no new user:// file.
 static func settings_toggle_uses_one_store(t) -> void:

@@ -39,6 +39,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'export-patch-feasibility.ps1')
 . (Join-Path $PSScriptRoot 'assert-packs-root.ps1')
+. (Join-Path $PSScriptRoot 'update-manifest-check.ps1')
 $gameDirectory = if ($ProjectRoot) { $ProjectRoot } else { Split-Path -Parent $PSScriptRoot }
 # One spelling of a release version: the -BaseVersion check and the config/version read below share it.
 $versionCore = '[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:\.fix)?'
@@ -58,7 +59,12 @@ if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) { throw "no proje
 $targetMatch = [regex]::Match((Read-PatchText $projectPath), '(?m)^config/version="(' + $versionCore + ')"')
 if (-not $targetMatch.Success) { throw 'Project version is missing or invalid.' }
 $targetVersion = $targetMatch.Groups[1].Value
-if ($targetVersion -ceq $BaseVersion) { throw "the project is still at -BaseVersion $BaseVersion; a patch needs a newer target version" }
+# The client mounts a patch only when update/update_manifest.gd::is_newer(to, baseline); the same
+# order refuses here, in -CheckOnly and export alike, before anything is fetched or started.
+if ((Compare-SpireVersion $targetVersion $BaseVersion) -le 0) {
+    Write-Output "PATCH REFUSED: version: the project version $targetVersion is not newer than -BaseVersion $BaseVersion; a client never mounts such a patch"
+    exit 1
+}
 
 # ---- baseline sources: one place that fetches them ----
 function Get-GitBlob {
