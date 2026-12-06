@@ -7,7 +7,7 @@ $gameDirectory = Split-Path -Parent $PSScriptRoot
 # the executable; the development value would produce a package without content.
 Assert-SpirePacksRoot -GameDirectory $gameDirectory -Expected 'adjacent'
 $projectText = Get-Content -LiteralPath (Join-Path $gameDirectory 'project.godot') -Raw
-$versionMatch = [regex]::Match($projectText, '(?m)^config/version="([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:\.fix)?)"')
+$versionMatch = [regex]::Match($projectText, '(?m)^config/version="([0-9]{1,9}\.[0-9]{1,9}(?:\.[0-9]{1,9})?(?:\.fix)?)"')
 if (-not $versionMatch.Success) { throw 'Project version is missing or invalid.' }
 $packageVersion = $versionMatch.Groups[1].Value
 if (-not $OutputRoot) { $OutputRoot = Join-Path (Split-Path -Parent $gameDirectory) 'outputs' }

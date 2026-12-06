@@ -7,7 +7,7 @@ $gameDirectory = Split-Path -Parent $PSScriptRoot
 # the development value; a flip to "adjacent" would leave the installed game without content.
 Assert-SpirePacksRoot -GameDirectory $gameDirectory -Expected 'res://content/packs'
 $projectText = Get-Content -LiteralPath (Join-Path $gameDirectory 'project.godot') -Raw
-$versionMatch = [regex]::Match($projectText, '(?m)^config/version="([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:\.fix)?)"')
+$versionMatch = [regex]::Match($projectText, '(?m)^config/version="([0-9]{1,9}\.[0-9]{1,9}(?:\.[0-9]{1,9})?(?:\.fix)?)"')
 if (-not $versionMatch.Success) { throw 'Project version is missing or invalid.' }
 $packageVersion = $versionMatch.Groups[1].Value
 if (-not $BuildId) { $BuildId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmss') }

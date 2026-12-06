@@ -965,6 +965,7 @@ const MANIFEST_CHECK_REJECTIONS={
  "bad-to-equal-from":"is not newer than its from",
  "bad-from-grammar":"from '0.18.4-rc1' does not match the release version grammar",
  "bad-latest-grammar":"latest.version 'v0.18.5' does not match the release version grammar",
+ "bad-latest-width":"latest.version '0.1234567890.5' does not match the release version grammar",
 }
 
 static func manifest_check_run(fixture: String) -> Dictionary:

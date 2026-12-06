@@ -430,7 +430,7 @@ func _on_update_download_progress(received: int, total: int) -> void  # 只改�
   引擎退出码非零、产物缺失或为空、日志含 `ERROR:` 都算失败。输出 `patch-<from>-<to>.pck` 与 `patch-<from>-<to>.json`
   （`from`、`to`、`bytes`、`sha256`）；**补丁的哈希只在这里算一次**，`update-manifest.ps1` 只复制它。
 - 发布文法：发布侧所有进入版本比较的版本串（`export-patch.ps1` 的 `-BaseVersion` 与 `config/version`、`update-manifest.ps1` 的 `-Version`、回读时的 `latest.version` 与补丁 `from`／`to`）
-  都先过 `spire-godot/tools/update-manifest-check.ps1::Test-SpireReleaseVersion`（二到三个十进制段，可再加 `.fix`；是客户端 `valid_version` 的子集），不合即拒绝，`update-manifest.ps1` 在写出任何文件之前拒绝。
+  都先过 `spire-godot/tools/update-manifest-check.ps1::Test-SpireReleaseVersion`（二到三个十进制段，每段最多九位，可再加 `.fix`；是客户端 `valid_version` 的子集），不合即拒绝，`update-manifest.ps1` 在写出任何文件之前拒绝。
   `Compare-SpireVersion` 只在这个文法内与客户端 `compare` 同序，不跟随 Godot 或 .NET 的 Unicode 大小写表：文法外的输入到不了它，判据也就不随引擎升级漂移。
 - 生成：字段与「输入域」逐项一致；`issued` 取生成时刻的 UTC（`yyyy-MM-ddTHH:mm:ssZ`），`patches` 默认为 `[]`，只有 `windows-x64` 可以带补丁条目；
   平台按需给一组或两组，一组的三个参数缺一即拒绝，至少要有一个平台。`-Serial` 只收整数或十进制数字串

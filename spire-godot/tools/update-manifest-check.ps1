@@ -19,7 +19,7 @@
 # (latest.version and each patch from/to, read back). This file is the only
 # definition for the release-side patch and manifest scripts; tools/package.ps1 keeps one same-text copy
 # (it does not dot-source this file), and the two must stay identical.
-$SpireReleaseVersionCore = '[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:\.fix)?'
+$SpireReleaseVersionCore = '[0-9]{1,9}\.[0-9]{1,9}(?:\.[0-9]{1,9})?(?:\.fix)?'
 
 # True when $Value is exactly one release version (\z, not $: `$` also matches before a final LF).
 function Test-SpireReleaseVersion {
