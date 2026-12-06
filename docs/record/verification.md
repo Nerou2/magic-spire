@@ -5436,3 +5436,9 @@ Godot 4.7.2 专项 66 项断言通过。两个部位各承受两段「浑身解�
 - `-gpu swiftshader_indirect`（纯软件渲染）：60、120 秒近乎纯黑；`logcat` 有 7 次 `SceneShaderGLES3: Program linking failed: Fragment shader active uniforms exceed GL_MAX_FRAGMENT_UNIFORM_VECTORS (261)`，出自引擎内置场景着色器（`drivers/gles3/shader_gles3.cpp`），不是项目自定义着色器。项目在移动端同样用兼容渲染器（`spire-godot/project.godot` 的 `renderer/rendering_method.mobile="gl_compatibility"`），日志记 `renderingDevice: opengl3`。
 - 判读：首次启动在翻译层上约需 40–60 秒到主菜单，判画面至少等 60 秒。软件渲染黑屏是该渲染器 uniform 上限过低所致；真机 GPU 的上限通常更高，但未实测。
 - 未验证：安卓真机（含不同 GPU 的 GLES3 上限）；触屏输入；对局流程；性能。本条是模拟器探针，不作为真机验收。
+
+## 2026-12-06｜PR #26、#27、#28 补丁更新集成
+
+- 三个 PR 的提交依次包含。集成采用已确认的本地信任边界，下载清单验签，启动挂载按本地记录校验大小与摘要。复核了晋升状态写入失败时保留旧活动包、导出入口拒绝倒退版本的路径。
+- Godot 4.7.2，集成树 `0e2c5cf` 的更新规则 646 项、更新 UI 166 项通过。源码 `9024265` 将发布版本每段限制为 1 至 9 位后，更新规则 647 项通过（含导出与发布清单负例），六项新增架构判据共 15 条断言通过。两次文档门禁通过。
+- 本次为定向集成检查。未跑全量回归或进行发布打包。同一版本换内容补发时，若替换文件或提交状态失败，可能失去该版本原有的待启用补丁。
