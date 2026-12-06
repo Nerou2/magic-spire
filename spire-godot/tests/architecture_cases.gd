@@ -1178,10 +1178,16 @@ static func run(t) -> void:
  update_document_single_entry(t)
  update_verify_single_entry(t)
  update_http_single_entry(t)
+ update_redirect_single_entry(t)
+ update_redirect_scan_scope(t)
+ update_redirect_pattern_shapes(t)
  update_jump_single_entry(t)
+ update_restart_single_entry(t)
  update_sign_single_entry(t)
  update_signature_write_single_entry(t)
  update_manifest_write_single_entry(t)
+ version_read_single_entry(t)
+ update_store_is_single_writer(t)
  run_identity_single_writer(t)
  feedback_save_single_serializer(t)
  feedback_save_cap_pinned(t)
@@ -6636,11 +6642,11 @@ static func update_sites_in_files(sites: Array) -> Array:
 
 static func update_compare_single_entry(t) -> void:
  var sites=update_source_sites(update_scan_files(["res://ui","res://update","res://core"]),"(?<![A-Za-z0-9_])compare\\s*\\(")
- t.check(sites==["update/update_manifest.gd::_revoked","update/update_manifest.gd::compare","update/update_manifest.gd::evaluate"],"DEP update_compare_single_entry: version comparison exists only in update/update_manifest.gd compare/evaluate/_revoked; a second compare( anywhere in ui/update/core is red: "+str(sites))
+ t.check(sites==["update/update_manifest.gd::_matching_patch","update/update_manifest.gd::_revoked","update/update_manifest.gd::compare","update/update_manifest.gd::evaluate","update/update_manifest.gd::is_newer"],"DEP update_compare_single_entry: version comparison exists only in update/update_manifest.gd compare/evaluate/is_newer/_revoked/_matching_patch; a second compare( anywhere in ui/update/core is red: "+str(sites))
 
 static func update_document_single_entry(t) -> void:
  var sites=update_source_sites(update_feature_files(),"JSON\\.(?:new|parse|parse_string)\\s*\\(")
- t.check(sites==["update/update_manifest.gd::_document"],"DEP update_document_single_entry: manifest parsing exists only in update/update_manifest.gd::_document; a second JSON parse on the update surface is red: "+str(sites))
+ t.check(sites==["update/update_manifest.gd::document"],"DEP update_document_single_entry: JSON parsing on the update surface exists only in update/update_manifest.gd::document (the manifest and the patch state both go through it); a second JSON parse is red: "+str(sites))
 
 static func update_verify_single_entry(t) -> void:
  var sites=update_source_sites(update_scan_files(["res://ui","res://update","res://core"]),"CryptoKey\\.new\\s*\\(|load_from_string\\s*\\(|\\.verify\\s*\\(")
@@ -6650,9 +6656,88 @@ static func update_http_single_entry(t) -> void:
  var sites=update_source_sites(update_feature_files(),"HTTPRequest|HTTPClient")
  t.check(sites.size()>0 and update_sites_in_files(sites)==["update/update_check.gd"],"DEP update_http_single_entry: the update surface owns exactly one HTTP transport, update/update_check.gd; the feedback uploader is outside this surface: "+str(sites))
 
+# docs/spec/update-check-dependencies.md「单一路径」: a redirect target is read from the response
+# in exactly one place, so the https-only and hop-limit rules cannot be bypassed by a second
+# reader. The scan covers every source .gd of the project (all top-level directories except tests/
+# and build/), so a reader added anywhere is red. The one allowed exception is named in
+# UPDATE_REDIRECT_ALLOWED with its reason: the feedback uploader follows its own Apps Script redirect
+# (a fixed host, only 302/303, its own hop budget, GET probes only), which is a different feature
+# with different trust, status and method rules, not the patch download's redirect semantic. The
+# pattern is UPDATE_REDIRECT_PATTERN; the word alone is far too common in core/ to scan for.
+const UPDATE_REDIRECT_ALLOWED=["ui/feedback_report.gd::_completed"]
+const UPDATE_REDIRECT_PATTERN="[\"']Loca"+"tion[\"']|(?i:[\"']loca"+"tion\\s*:|to_lower\\(\\)[^\\n]*[\"']loca"+"tion[\"'])"
+
+# Every source .gd outside tests/ and build/ (hidden directories are skipped as well).
+static func update_repo_source_files() -> Array:
+ var files=[]
+ var handle=DirAccess.open("res://")
+ if handle==null: return files
+ for name in handle.get_directories():
+  if name in ["tests","build"] or String(name).begins_with("."): continue
+  files.append_array(script_files("res://"+name))
+ for name in handle.get_files():
+  if String(name).ends_with(".gd"): files.append("res://"+name)
+ files.sort()
+ return files
+
+static func update_redirect_single_entry(t) -> void:
+ var sites=update_source_sites(update_repo_source_files(),UPDATE_REDIRECT_PATTERN)
+ var expected=["update/update_check.gd::_redirect_target"]+UPDATE_REDIRECT_ALLOWED
+ expected.sort()
+ t.check(sites==expected,"DEP update_redirect_single_entry: the Location header is read only in update/update_check.gd::_redirect_target and the allowed feedback upload follow "+str(UPDATE_REDIRECT_ALLOWED)+"; a reader anywhere else in the project is red: "+str(sites))
+
+# The scan of update_redirect_single_entry must keep reaching the whole project: it sees the update,
+# ui and core directories, never reads the test or build trees, and finds the allowed exception.
+static func update_redirect_scan_scope(t) -> void:
+ var files=update_repo_source_files()
+ var directories=[]
+ for path in files:
+  var top=String(path).trim_prefix("res://").split("/")[0]
+  if top not in directories: directories.append(top)
+ t.check("update" in directories and "ui" in directories and "core" in directories,"DEP update_redirect_scan_scope: the Location scan reaches update, ui and core: "+str(directories))
+ t.check("tests" not in directories and "build" not in directories,"DEP update_redirect_scan_scope: the Location scan never reads tests or build: "+str(directories))
+ t.check("res://ui/feedback_report.gd" in files,"DEP update_redirect_scan_scope: the allowed feedback upload file is inside the scan, so the allowance can be judged stale")
+
+# The pattern must catch each way the header name is spelled and ignore the unrelated word.
+static func update_redirect_pattern_shapes(t) -> void:
+ var regex=RegEx.new()
+ t.check(regex.compile(UPDATE_REDIRECT_PATTERN)==OK,"DEP update_redirect_pattern_shapes: the pattern compiles")
+ var read_shapes=[" if h.to_lower().begins_with(\"loca"+"tion:\"): continue"," if name.to_lower()==\"loca"+"tion\": return v"," if name==\"Loca"+"tion\": return v"," var x=\"LOCA"+"TION: \"+url"]
+ for line in read_shapes:
+  t.check(regex.search(line)!=null,"DEP update_redirect_pattern_shapes: a header read is matched: "+line)
+ var other_shapes=[" return room.get(\"loca"+"tion\",\"\")"," var floor_name=view.get(\"run_header\",{}).get(\"loca"+"tion\",\"\")"," label.text=\"the Loca"+"tion of the tower\""]
+ for line in other_shapes:
+  t.check(regex.search(line)==null,"DEP update_redirect_pattern_shapes: an unrelated use of the word is not matched: "+line)
+
+# docs/spec/update-check-dependencies.md「单一路径」: the patch restart starts a process in exactly one
+# place, so a second launcher cannot skip the ready-state guard or the quit-after-launch order.
+# The token is spelled in two halves so this file does not match its own pattern.
+static func update_restart_single_entry(t) -> void:
+ var sites=update_source_sites(update_scan_files(["res://ui","res://update","res://core"]),"OS\\.create_"+"process\\s*\\(")
+ t.check(sites==["ui/main.gd::_restart_for_update"],"DEP update_restart_single_entry: a new game process is started only by ui/main.gd::_restart_for_update; a second process start in ui/update/core is red: "+str(sites))
+
 static func update_jump_single_entry(t) -> void:
  var sites=update_source_sites(update_scan_files(["res://ui","res://update","res://core"]),"OS\\.shell_open\\s*\\(")
  t.check(sites==["ui/main.gd::_open_update_url"],"DEP update_jump_single_entry: the update buttons launch only through ui/main.gd::_open_update_url (the open_url seam); a second OS.shell_open in ui/update/core is red: "+str(sites))
+
+# docs/spec/update-check-dependencies.md「单一路径」: the project's version setting has one runtime
+# reader and the update directory in the user data has one writer. Both scans cover every .gd under
+# res:// (tests and tools included), strip `#` comments and attribute each hit to its function, so
+# the expectation is a file::function declaration. The scanned tokens are spelled in two halves
+# below so this file does not match its own pattern.
+static func update_gd_files() -> Array:
+ var files=[]
+ for name in update_release_files():
+  if String(name).ends_with(".gd"): files.append("res://"+String(name))
+ return files
+
+static func version_read_single_entry(t) -> void:
+ var sites=update_source_sites(update_gd_files(),"application/config/"+"version")
+ t.check(sites==["update/update_store.gd::baseline_version"],"DEP version_read_single_entry: the baseline version is read from the project settings only in update/update_store.gd::baseline_version; every other consumer asks that entry or Store.effective_version: "+str(sites))
+
+static func update_store_is_single_writer(t) -> void:
+ var sites=update_source_sites(update_gd_files(),"user://"+"updates")
+ t.check(not sites.is_empty() and update_sites_in_files(sites)==["update/update_store.gd"],"DEP update_store_is_single_writer: the update directory under the user data is named only by update/update_store.gd; a second file touching it is red: "+str(sites))
 
 # docs/spec/update-check-dependencies.md「单一路径」, release side: one signer and
 # one manifest generator. These three judgments read source text and never run a script.

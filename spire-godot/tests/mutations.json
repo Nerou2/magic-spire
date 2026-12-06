@@ -792,8 +792,8 @@
     },
     "same_or_older_latest_yields_none": {
       "file": "update/update_manifest.gd",
-      "find": "if offer.revoked or compare(version,current)>0: return offer",
-      "replace": "if offer.revoked or compare(version,current)>=0: return offer",
+      "find": "if not offer.revoked and compare(version,current)<=0: return none(\"\")",
+      "replace": "if not offer.revoked and compare(version,current)<0: return none(\"\")",
       "suite": "update"
     },
     "version_order_is_numeric_per_segment": {
@@ -932,6 +932,18 @@
       "replace": "var release=(platforms as Dictionary).values()[0].get(\"full\",{})",
       "suite": "update"
     },
+    "update_manifest_script_patch_lists": {
+      "file": "tools/update-manifest.ps1",
+      "find": "    return ,@(@($Values)",
+      "replace": "    return @(@($Values)",
+      "suite": "update"
+    },
+    "update_manifest_script_patch_list_blanks": {
+      "file": "tools/update-manifest.ps1",
+      "find": "    return ,@(@($Values) | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })",
+      "replace": "    return ,@(@($Values) | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() })",
+      "suite": "update"
+    },
     "update_module_is_a_leaf": {
       "file": "update/update_check.gd",
       "find": "const SIGNATURE_SUFFIX=\".sig\"",
@@ -1043,8 +1055,8 @@
     },
     "transport_failures_are_silent": {
       "file": "update/update_check.gd",
-      "find": "if result==HTTPRequest.RESULT_SUCCESS and status==200:",
-      "replace": "if result==HTTPRequest.RESULT_SUCCESS:",
+      "find": "if result==HTTPRequest.RESULT_SUCCESS and status==200:\n  if _stage==\"manifest\":",
+      "replace": "if result==HTTPRequest.RESULT_SUCCESS:\n  if _stage==\"manifest\":",
       "suite": "update",
       "execution": "ui"
     },
@@ -1068,6 +1080,478 @@
       "replace": " if false and is_instance_valid(update_check) and update_check.get_parent()==null: update_check.free()",
       "suite": "update",
       "execution": "ui"
+    },
+    "boot_skips_bad_patch_and_records_failure": {
+      "file": "update/boot.gd",
+      "find": "  if to in state.failed or not Manifest.is_newer(to,baseline) or not Manifest.verify_patch_file(path,int(entry.bytes),String(entry.sha256)):",
+      "replace": "  if false:",
+      "suite": "update"
+    },
+    "effective_version_follows_mount": {
+      "file": "update/update_store.gd",
+      "find": " return str(Engine.get_meta(EFFECTIVE_KEY,baseline_version()))",
+      "replace": " return baseline_version()",
+      "suite": "update"
+    },
+    "effective_version_requires_mount": {
+      "file": "update/boot.gd",
+      "find": "  if not mount.call(path):",
+      "replace": "  if not (mount.call(path) or true):",
+      "suite": "update"
+    },
+    "boot_resets_on_baseline_change": {
+      "file": "update/boot.gd",
+      "find": " if state.from!=baseline and not Store.is_blank(state):",
+      "replace": " if false:",
+      "suite": "update"
+    },
+    "boot_skips_crash_residue": {
+      "file": "update/boot.gd",
+      "find": "  store.mark_failed(state.mounting)",
+      "replace": "  pass",
+      "suite": "update"
+    },
+    "boot_skips_failed_version": {
+      "file": "update/boot.gd",
+      "find": "  if to in state.failed or not Manifest.is_newer(to,baseline) or",
+      "replace": "  if not Manifest.is_newer(to,baseline) or",
+      "suite": "update"
+    },
+    "boot_skips_not_newer_patch": {
+      "file": "update/boot.gd",
+      "find": " or not Manifest.is_newer(to,baseline) or not Manifest.verify_patch_file(",
+      "replace": " or not Manifest.verify_patch_file(",
+      "suite": "update"
+    },
+    "boot_requires_marker_before_mount": {
+      "file": "update/boot.gd",
+      "find": "  if not store.begin_mount(to): continue",
+      "replace": "  store.begin_mount(to)",
+      "suite": "update"
+    },
+    "boot_keeps_fallback_when_promotion_unwritable": {
+      "file": "update/update_store.gd",
+      "find": " if changed and not write_state(state): return",
+      "replace": " if changed: write_state(state)",
+      "suite": "update"
+    },
+    "boot_keeps_candidate_when_marker_unwritable": {
+      "file": "update/boot.gd",
+      "find": "  if not store.begin_mount(to): continue",
+      "replace": "  if not store.begin_mount(to):\n   store.mark_failed(to)\n   continue",
+      "suite": "update"
+    },
+    "version_read_single_entry": {
+      "file": "ui/feedback_report.gd",
+      "find": " var version=UpdateStore.effective_version()",
+      "replace": " var version=str(ProjectSettings.get_setting(\"application/config/version\",\"\"))",
+      "suite": "architecture"
+    },
+    "update_store_is_single_writer": {
+      "file": "ui/main.gd",
+      "find": "var update_store=null",
+      "replace": "var update_store=null\nvar _update_state_probe=\"user://updates/state.json\"",
+      "suite": "architecture"
+    },
+    "mounted_version_reaches_title_and_report": {
+      "file": "ui/main.gd",
+      "find": "+\" v\"+UpdateStore.effective_version()",
+      "replace": "+\" v\"+UpdateStore.baseline_version()",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "patch_matches_baseline": {
+      "file": "update/update_manifest.gd",
+      "find": "\"url\":url,\"mirror\":mirror,\"bytes\":int(bytes),\"sha256\":sha256}",
+      "replace": "\"url\":mirror,\"mirror\":mirror,\"bytes\":int(bytes),\"sha256\":sha256}",
+      "suite": "update"
+    },
+    "patch_ignores_effective_version_match": {
+      "file": "update/update_manifest.gd",
+      "find": "String(local.get(\"baseline\",\"\"))",
+      "replace": "current",
+      "suite": "update"
+    },
+    "patch_not_reoffered_once_mounted": {
+      "file": "update/update_manifest.gd",
+      "find": "compare(version,current)<=0: return none(\"\")",
+      "replace": "compare(version,current)<=0 and local.is_empty(): return none(\"\")",
+      "suite": "update"
+    },
+    "patch_withdrawn_or_failed_is_dropped": {
+      "file": "update/update_manifest.gd",
+      "find": "if failed is Array and latest in failed: return {}",
+      "replace": "if false: return {}",
+      "suite": "update"
+    },
+    "patch_entry_domain_and_compat": {
+      "file": "update/update_manifest.gd",
+      "find": " or not is_sha256(sha256): return {}",
+      "replace": ": return {}",
+      "suite": "update"
+    },
+    "check_passes_identity_to_evaluate": {
+      "file": "update/update_check.gd",
+      "find": "platform_key(),_identity()))",
+      "replace": "platform_key()))",
+      "suite": "update"
+    },
+    "export_patch_feasibility_domain": {
+      "file": "tools/export-patch-feasibility.ps1",
+      "find": "if ($changed.Count + $added.Count + $removed.Count -eq 0) { return , @() }",
+      "replace": "if ($true) { return , @() }",
+      "suite": "update"
+    },
+    "export_presets_placeholder_scope": {
+      "file": "tools/export-patch-feasibility.ps1",
+      "find": "if ($script:PatchPresetPlaceholderKeys | Where-Object { $line.StartsWith($_ + '=', [StringComparison]::Ordinal) }) {",
+      "replace": "if ($true) {",
+      "suite": "update"
+    },
+    "export_patch_requires_release_packs_root": {
+      "file": "tools/export-patch.ps1",
+      "find": "Assert-SpirePacksRoot -GameDirectory $gameDirectory -Expected 'adjacent'",
+      "replace": "$null = $gameDirectory",
+      "suite": "update"
+    },
+    "baseline_version_is_frozen": {
+      "file": "update/update_store.gd",
+      "find": "if not Engine.has_meta(BASELINE_KEY): Engine.set_meta(BASELINE_KEY,",
+      "replace": "Engine.set_meta(BASELINE_KEY,",
+      "suite": "update"
+    },
+    "update_manifest_patch_entries_are_judged": {
+      "file": "tools/update-manifest-check.ps1",
+      "find": "$link = (Get-ManifestMember $entry $field String $place).GetString()",
+      "replace": "$link = if ($field -eq 'mirror') { 'https://unchecked.invalid' } else { (Get-ManifestMember $entry $field String $place).GetString() }",
+      "suite": "update"
+    },
+    "release_version_order_matches_client": {
+      "file": "tools/update-manifest-check.ps1",
+      "find": "if ($a[0] -eq 0 -and $a[1].Length -ne $b[1].Length) { return $(if ($a[1].Length -gt $b[1].Length) { 1 } else { -1 }) }",
+      "replace": "$null = $a",
+      "suite": "update"
+    },
+    "export_patch_refuses_target_not_newer": {
+      "file": "tools/export-patch.ps1",
+      "find": "if ((Compare-SpireVersion $targetVersion $BaseVersion) -le 0) {",
+      "replace": "if ((Compare-SpireVersion $targetVersion $BaseVersion) -eq 0) {",
+      "suite": "update"
+    },
+    "export_patch_engine_failure_leaves_nothing": {
+      "file": "tools/export-patch.ps1",
+      "find": "if ($exportExit -ne 0 -or -not (Test-Path",
+      "replace": "if (-not (Test-Path",
+      "suite": "update"
+    },
+    "export_patch_engine_error_log_is_failure": {
+      "file": "tools/export-patch.ps1",
+      "find": "(Get-Content -LiteralPath $exportLog -Raw) -match '(?m)^\\s*(?:USER )?(?:SCRIPT |PARSE )?ERROR:'",
+      "replace": "$false",
+      "suite": "update"
+    },
+    "engine_mounter_loads_a_real_pack": {
+      "file": "update/boot.gd",
+      "find": " return ProjectSettings.load_resource_pack(path,true)",
+      "replace": " return true",
+      "suite": "update"
+    },
+    "suite_leaves_res_build_writable": {
+      "file": "tests/update_cases.gd",
+      "find": " var verdict_path=ProjectSettings.globalize_path(store.root.path_join(\"mount-verdict.json\"))",
+      "replace": " ProjectSettings.load_resource_pack(packed,true)\n var verdict_path=ProjectSettings.globalize_path(store.root.path_join(\"mount-verdict.json\"))",
+      "suite": "update"
+    },
+    "child_reaper_stops_a_hung_child": {
+      "file": "tests/update_cases.gd",
+      "find": " out.kill=OS.kill(pid)",
+      "replace": " out.kill=OK",
+      "suite": "update"
+    },
+    "run_ends_with_writable_check": {
+      "file": "tests/update_cases.gd",
+      "find": " engine_mounter_loads_a_real_pack(t)\n suite_leaves_res_build_writable(t)\n",
+      "replace": " suite_leaves_res_build_writable(t)\n engine_mounter_loads_a_real_pack(t)\n",
+      "suite": "update"
+    },
+    "download_abort_cleans_part_file": {
+      "file": "update/update_check.gd",
+      "find": " if held!=null: held.clear_staging()\n var attempts=download.attempts.duplicate(true)\n attempts.append({\"source\":String(download.source),\"reason\":\"cancelled\"})",
+      "replace": " if held!=null: pass\n var attempts=download.attempts.duplicate(true)\n attempts.append({\"source\":String(download.source),\"reason\":\"cancelled\"})",
+      "suite": "update"
+    },
+    "auto_download_respects_settings_toggle": {
+      "file": "update/update_check.gd",
+      "find": " return setting is bool and setting",
+      "replace": " return true",
+      "suite": "update"
+    },
+    "mirror_redirect_requires_https": {
+      "file": "update/update_check.gd",
+      "find": " if not location.begins_with(URL_PREFIX): return {\"reason\":\"redirect_insecure\"}",
+      "replace": " if false: return {\"reason\":\"redirect_insecure\"}",
+      "suite": "update"
+    },
+    "mirror_redirect_needs_location": {
+      "file": "update/update_check.gd",
+      "find": " if location.is_empty(): return {\"reason\":\"redirect_missing\"}",
+      "replace": " if location.is_empty(): return {\"url\":\"https://missing.invalid/\"}",
+      "suite": "update"
+    },
+    "mirror_redirect_hop_limit": {
+      "file": "update/update_check.gd",
+      "find": "const MAX_REDIRECTS=3",
+      "replace": "const MAX_REDIRECTS=4",
+      "suite": "update"
+    },
+    "download_main_redirect_fails_over": {
+      "file": "update/update_check.gd",
+      "find": " if String(download.source)!=\"mirror\":",
+      "replace": " if false:",
+      "suite": "update"
+    },
+    "download_hash_mismatch_falls_back_once": {
+      "file": "update/update_check.gd",
+      "find": " if String(download.source)==\"url\" and reason!=\"storage\":",
+      "replace": " if false and reason!=\"storage\":",
+      "suite": "update"
+    },
+    "download_size_limit_aborts": {
+      "file": "update/update_check.gd",
+      "find": " var limit=int(download.patch.get(\"bytes\",0))",
+      "replace": " var limit=int(download.patch.get(\"bytes\",0))+1",
+      "suite": "update"
+    },
+    "download_failure_reason_domain": {
+      "file": "update/update_check.gd",
+      "find": " elif result==HTTPRequest.RESULT_DOWNLOAD_FILE_CANT_OPEN or result==HTTPRequest.RESULT_DOWNLOAD_FILE_WRITE_ERROR: _source_failed(\"storage\")",
+      "replace": " elif result==HTTPRequest.RESULT_DOWNLOAD_FILE_CANT_OPEN: _source_failed(\"storage\")",
+      "suite": "update"
+    },
+    "download_failure_keeps_installed_state": {
+      "file": "update/update_check.gd",
+      "find": " var held=_store()\n if held!=null: held.clear_staging()\n var attempts=download.attempts.duplicate(true)\n attempts.append({\"source\":String(download.source),\"reason\":reason})",
+      "replace": " var attempts=download.attempts.duplicate(true)\n attempts.append({\"source\":String(download.source),\"reason\":reason})",
+      "suite": "update"
+    },
+    "auto_download_suppressed_after_failure": {
+      "file": "update/update_check.gd",
+      "find": " _auto_suppressed=true\n _set_download({\"state\":\"failed\",\"reason\":reason,\"attempts\":attempts})",
+      "replace": " _set_download({\"state\":\"failed\",\"reason\":reason,\"attempts\":attempts})",
+      "suite": "update"
+    },
+    "download_streams_verifies_and_stages": {
+      "file": "update/update_store.gd",
+      "find": " state.pending={\"to\":to,\"bytes\":bytes,\"sha256\":sha256}",
+      "replace": " state.pending={}",
+      "suite": "update"
+    },
+    "download_commit_records_baseline": {
+      "file": "update/update_store.gd",
+      "find": " state.from=baseline_version()\n state.pending={\"to\":to,\"bytes\":bytes,\"sha256\":sha256}",
+      "replace": " state.pending={\"to\":to,\"bytes\":bytes,\"sha256\":sha256}",
+      "suite": "update"
+    },
+    "download_commit_keeps_active_pack": {
+      "file": "update/update_store.gd",
+      "find": " var previous=String(state.pending.get(\"to\",\"\"))",
+      "replace": " var previous=String(state.pending.get(\"to\",\"\"))\n state.active={}",
+      "suite": "update"
+    },
+    "download_reuses_staged_pending": {
+      "file": "update/update_check.gd",
+      "find": " if _staged(held,patch):",
+      "replace": " if false and _staged(held,patch):",
+      "suite": "update"
+    },
+    "download_ignores_reentry": {
+      "file": "update/update_check.gd",
+      "find": " if String(download.state)==\"downloading\": return\n var to=String(patch.get(\"to\",\"\"))",
+      "replace": " var to=String(patch.get(\"to\",\"\"))",
+      "suite": "update"
+    },
+    "download_stall_fails_over": {
+      "file": "update/update_check.gd",
+      "find": " if _stalled>=STALL_SECONDS:",
+      "replace": " if _stalled<STALL_SECONDS:",
+      "suite": "update"
+    },
+    "notice_phase_domain": {
+      "file": "update/update_check.gd",
+      "find": " if state==\"downloading\" or state==\"ready\": return state",
+      "replace": " if state==\"downloading\": return state",
+      "suite": "update"
+    },
+    "update_redirect_single_entry": {
+      "file": "update/update_check.gd",
+      "find": " _fail(\"network\" if result!=HTTPRequest.RESULT_SUCCESS else \"http\")",
+      "replace": " var _seen=\"location:\" in \"\".join(_headers).to_lower()\n _fail(\"network\" if result!=HTTPRequest.RESULT_SUCCESS else \"http\")",
+      "suite": "architecture"
+    },
+    "patch_offer_auto_downloads_on_start": {
+      "file": "ui/main.gd",
+      "find": "   _update_notice_button(row,\"HomeUpdateCancel\",",
+      "replace": "   if false: _update_notice_button(row,\"HomeUpdateCancel\",",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "download_progress_updates_in_place": {
+      "file": "ui/main.gd",
+      "find": " update_progress_bar.value=received",
+      "replace": " update_progress_bar.value=received;render(view)",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "patch_offer_waits_when_auto_off": {
+      "file": "ui/main.gd",
+      "find": "\"size\":_update_size_text(patch.get(\"bytes\",0))",
+      "replace": "\"size\":_update_size_text(offer.get(\"bytes\",0))",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "install_now_starts_download": {
+      "file": "ui/main.gd",
+      "find": "\"HomeUpdateInstall\",_text(\"ui.update.patch.install\",\"立即更新\"),func():update_check.download_patch(patch)",
+      "replace": "\"HomeUpdateInstall\",_text(\"ui.update.patch.install\",\"立即更新\"),func():pass",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "cancel_offers_retry_and_web": {
+      "file": "ui/main.gd",
+      "find": "   _update_notice_button(row,\"HomeUpdateRetry\",",
+      "replace": "   if false: _update_notice_button(row,\"HomeUpdateRetry\",",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "ready_offers_restart_and_later": {
+      "file": "ui/main.gd",
+      "find": "   _update_notice_button(row,\"HomeUpdateLater\",",
+      "replace": "   if false: _update_notice_button(row,\"HomeUpdateLater\",",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "restart_launches_then_quits": {
+      "file": "ui/main.gd",
+      "find": " if pid>0:\n  if quit_request.is_valid(): quit_request.call()",
+      "replace": " if true:\n  if quit_request.is_valid(): quit_request.call()",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "later_hides_notice_for_session": {
+      "file": "ui/main.gd",
+      "find": "func():update_notice_dismissed=true;render(view)",
+      "replace": "func():render(view)",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "both_sources_failed_shows_reason": {
+      "file": "ui/main.gd",
+      "find": "title.set_meta(\"update_reason\",reason)",
+      "replace": "title.set_meta(\"update_reason\",\"network\")",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "retry_restarts_from_main": {
+      "file": "ui/main.gd",
+      "find": "\"HomeUpdateRetry\",_text(\"ui.update.patch.retry\",\"重试\"),func():update_check.download_patch(patch)",
+      "replace": "\"HomeUpdateRetry\",_text(\"ui.update.patch.retry\",\"重试\"),func():update_check.download_patch(patch.merged({\"url\":patch.get(\"mirror\",\"\")},true))",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "web_download_opens_full_page": {
+      "file": "ui/main.gd",
+      "find": "func():update_check.download_patch(patch),CYAN)\n   _update_notice_button(row,\"HomeUpdateWeb\",_text(\"ui.update.patch.web\",\"网页下载\"),func():_open_update_url(String(offer.get(\"url\",\"\"))),MUTED)\n  \"downloading\":",
+      "replace": "func():update_check.download_patch(patch),CYAN)\n   _update_notice_button(row,\"HomeUpdateWeb\",_text(\"ui.update.patch.web\",\"网页下载\"),func():_open_update_url(String(offer.get(\"mirror\",\"\"))),MUTED)\n  \"downloading\":",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "full_notice_single_button_when_same_link": {
+      "file": "ui/main.gd",
+      "find": "   if String(offer.get(\"url\",\"\"))!=String(offer.get(\"mirror\",\"\")):",
+      "replace": "   if true:",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "auto_download_toggle_persists": {
+      "file": "ui/display_settings.gd",
+      "find": "config.set_value(\"update\",\"auto_download\",update_auto_download)",
+      "replace": "config.set_value(\"update\",\"auto_download\",true)",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "update_restart_single_entry": {
+      "file": "ui/main.gd",
+      "find": "func _update_notice_button(row: HBoxContainer, node_name: String, text: String, fn: Callable, color: Color) -> void:",
+      "replace": "func _update_notice_button(row: HBoxContainer, node_name: String, text: String, fn: Callable, color: Color) -> void:\n if false: OS.create_process(\"mutation\",PackedStringArray())",
+      "suite": "architecture"
+    },
+    "redirect_location_header_shapes": {
+      "file": "update/update_check.gd",
+      "find": ".strip_edges().to_lower()==\"location\"",
+      "replace": ".to_lower()==\"location\"",
+      "suite": "update"
+    },
+    "mirror_redirect_rejects_relative_location": {
+      "file": "update/update_check.gd",
+      "find": " if not location.begins_with(URL_PREFIX): return {\"reason\":\"redirect_insecure\"}",
+      "replace": " if location.begins_with(\"http:\"): return {\"reason\":\"redirect_insecure\"}",
+      "suite": "update"
+    },
+    "download_status_domain": {
+      "file": "update/update_check.gd",
+      "find": "const REDIRECT_STATUSES=[301,302,303,307,308]",
+      "replace": "const REDIRECT_STATUSES=[300,301,302,303,304,307,308]",
+      "suite": "update"
+    },
+    "download_size_boundaries": {
+      "file": "update/update_check.gd",
+      "find": " if held==null or bytes<=0 or held.staging_path(to).is_empty():",
+      "replace": " if held==null or bytes<=1 or held.staging_path(to).is_empty():",
+      "suite": "update"
+    },
+    "download_cancel_and_late_results": {
+      "file": "update/update_check.gd",
+      "find": "func deliver_download(result: int, status: int, headers: PackedStringArray) -> void:\n if String(download.state)!=\"downloading\": return",
+      "replace": "func deliver_download(result: int, status: int, headers: PackedStringArray) -> void:\n if false: return",
+      "suite": "update"
+    },
+    "download_same_address_mirror": {
+      "file": "update/update_check.gd",
+      "find": " _begin_request(String(download.patch.get(\"mirror\",\"\")))",
+      "replace": " if String(download.patch.get(\"mirror\",\"\"))!=String(download.patch.get(\"url\",\"\")): _begin_request(String(download.patch.get(\"mirror\",\"\")))",
+      "suite": "update"
+    },
+    "startup_gate_follows_player_switch": {
+      "file": "update/update_check.gd",
+      "find": " if is_instance_valid(host) and host.display_settings!=null and not host.display_settings.update_check_enabled: return false",
+      "replace": " pass",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "stall_ticker_runs_only_while_downloading": {
+      "file": "update/update_check.gd",
+      "find": "   if _ticker.is_stopped(): _ticker.start()",
+      "replace": "   if _ticker.is_stopped(): pass",
+      "suite": "update",
+      "execution": "ui"
+    },
+    "download_blank_target_fails_as_storage": {
+      "file": "update/update_check.gd",
+      "find": " if file.is_empty():",
+      "replace": " if file.is_empty() and false:",
+      "suite": "update"
+    },
+    "update_redirect_scan_scope": {
+      "file": "tests/architecture_cases.gd",
+      "find": " files.append_array(script_files(\"res://\"+name))",
+      "replace": " if name==\"update\": files.append_array(script_files(\"res://\"+name))",
+      "suite": "architecture"
+    },
+    "update_redirect_pattern_shapes": {
+      "file": "tests/architecture_cases.gd",
+      "find": "const UPDATE_REDIRECT_PATTERN=\"[\\\"']Loca\"+\"tion[\\\"']|(?i:",
+      "replace": "const UPDATE_REDIRECT_PATTERN=\"[\\\"']Loca\"+\"tionX[\\\"']|(?i:",
+      "suite": "architecture"
     }
   }
 }
