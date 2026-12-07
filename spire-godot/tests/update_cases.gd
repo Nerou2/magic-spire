@@ -1645,13 +1645,14 @@ static func engine_mounter_loads_a_real_pack(t) -> void:
  var log_path=ProjectSettings.globalize_path(store.root.path_join("mount-probe.log"))
  var project=ProjectSettings.globalize_path(store.root.path_join("mount-project"))
  var copies=build_mount_project(project,Store.baseline_version())
- t.check(copies.size()==MOUNT_CLOSURE.size()+1 and not copies.has(false),"UPDATE engine_mounter_loads_a_real_pack: the minimal project holds byte copies of the closure and the probe: "+str(copies))
+ t.check(copies.size()==MOUNT_CLOSURE.size()+2 and not copies.has(false),"UPDATE engine_mounter_loads_a_real_pack: the parent user data directory %s lies under the data directory %s (first entry) and the minimal project holds byte copies of the closure and the probe: %s" % [OS.get_user_data_dir(),OS.get_data_dir(),str(copies)])
  var pid=OS.create_process(OS.get_executable_path(),PackedStringArray(["--headless","--path",project,"--log-file",log_path,"--script","res://mount_probe.gd","--",ProjectSettings.globalize_path(store.root),verdict_path]))
  t.check(pid>0,"UPDATE engine_mounter_loads_a_real_pack: the child engine process starts")
  var waited=wait_or_reap(pid,MOUNT_LIMIT_MSEC) if pid>0 else {"hung":false,"kill":OK,"running":false}
  t.check(pid>0 and not waited.hung,"UPDATE engine_mounter_loads_a_real_pack: the child engine process exits within the limit")
  t.check(waited.kill==OK and not waited.running,"UPDATE engine_mounter_loads_a_real_pack: the timed-out child is killed and gone, pid %d, kill=%s, child still running=%s" % [pid,str(waited.kill),str(waited.running)])
  var verdict=JSON.parse_string(FileAccess.get_file_as_string(verdict_path)) if FileAccess.file_exists(verdict_path) else null
+ t.check(verdict is Dictionary and String(verdict.get("user_dir",""))==OS.get_user_data_dir(),"UPDATE engine_mounter_loads_a_real_pack: the child engine shares the parent's user data directory: child=%s parent=%s" % [str(verdict.get("user_dir","")) if verdict is Dictionary else "<no verdict>",OS.get_user_data_dir()])
  t.check(verdict is Dictionary and verdict.get("marker_before",true)==false,"UPDATE engine_mounter_loads_a_real_pack: the marker is absent in the child before the mount: "+str(verdict))
  t.check(verdict is Dictionary and String(verdict.get("mounted",""))==PATCH_A and String(verdict.get("content",""))=="mounted","UPDATE engine_mounter_loads_a_real_pack: the default engine mounter exposes the pack's file under res://: "+str(verdict))
  t.check(not FileAccess.file_exists("res://update_boot_probe/marker.txt"),"UPDATE engine_mounter_loads_a_real_pack: this process never mounted the pack")
@@ -1663,14 +1664,24 @@ static func engine_mounter_loads_a_real_pack(t) -> void:
  t.check(not DirAccess.dir_exists_absolute(project),"UPDATE engine_mounter_loads_a_real_pack: the minimal project is removed after the run")
 
 # Builds the child's project under the absolute directory `project`: a project.godot that
-# carries only the baseline version, plus verbatim byte copies of MOUNT_CLOSURE (same res://
-# paths) and of the probe (res://mount_probe.gd). Returns one bool per copy, true when the copy
-# is byte-identical to its source.
+# carries the baseline version and points the child's user:// at this process's actual user
+# data directory (its path relative to OS.get_data_dir(), as the plain custom_user_dir_name
+# key only), plus verbatim byte copies of MOUNT_CLOSURE (same res://
+# paths) and of the probe (res://mount_probe.gd). Returns one bool for the user directory (true when it lies
+# under OS.get_data_dir(); outside it no relative name exists, so it is false and no fallback is
+# written), then one bool per copy, true when the copy is byte-identical to its source.
 static func build_mount_project(project: String, version: String) -> Array:
  DirAccess.make_dir_recursive_absolute(project)
- var lines=PackedStringArray(["config_version=5","","[application]","","config/name=\"mount-probe\"","config/version="+JSON.stringify(version),""])
+ var data_dir=OS.get_data_dir().replace("\\","/").trim_suffix("/")
+ var user_dir=OS.get_user_data_dir().replace("\\","/")
+ var inside=user_dir.begins_with(data_dir+"/")
+ var lines=PackedStringArray(["config_version=5","","[application]","","config/name=\"mount-probe\"","config/version="+JSON.stringify(version)])
+ if inside:
+  lines.append("config/use_custom_user_dir=true")
+  lines.append("config/custom_user_dir_name="+JSON.stringify(user_dir.trim_prefix(data_dir+"/")))
+ lines.append("")
  write_bytes(project.path_join("project.godot"),"\n".join(lines).to_utf8_buffer())
- var copies=[]
+ var copies=[inside]
  for source in MOUNT_CLOSURE+[MOUNT_PROBE]:
   var target=project.path_join("mount_probe.gd" if source==MOUNT_PROBE else source.trim_prefix("res://"))
   var bytes=FileAccess.get_file_as_bytes(source)

@@ -28,7 +28,7 @@ func _initialize() -> void:
  var store=Store.new(arguments[0])
  var before=FileAccess.file_exists(MARKER)
  var result=Boot.start(store,Callable(),true)
- var verdict={"marker_before":before,"mounted":String(result.get("mounted","")),"marker_after":FileAccess.file_exists(MARKER)}
+ var verdict={"marker_before":before,"mounted":String(result.get("mounted","")),"marker_after":FileAccess.file_exists(MARKER),"user_dir":OS.get_user_data_dir()}
  if verdict.marker_after: verdict["content"]=FileAccess.get_file_as_string(MARKER)
  var handle=FileAccess.open(arguments[1],FileAccess.WRITE)
  if handle==null:
