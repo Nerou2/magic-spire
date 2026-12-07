@@ -5,8 +5,10 @@ extends SceneTree
 # res:// directory access into the pack filesystem for the rest of the process, so it must never
 # run in the shared rule-suite process. This script runs it in its own engine process: it goes
 # through the production entry point (Boot.start with the default mounter) and writes one JSON
-# verdict to the absolute path it is given, then quits. Arguments after "--":
-#   <store root as res:// path> <absolute result file>
+# verdict to the absolute path it is given, then quits. It runs as res://mount_probe.gd of a
+# minimal project whose update/ holds copies of the boot closure (the parent builds it in
+# tests/update_cases.gd::build_mount_project). Arguments after "--":
+#   <absolute store root> <absolute result file>
 # The mount runs synchronously on the main thread, so a hang inside the engine call also stops
 # the main loop and no in-process timer could fire: the parent's timeout and OS.kill
 # (tests/update_cases.gd::wait_or_reap) are the only backstop.
@@ -26,7 +28,7 @@ func _initialize() -> void:
  var store=Store.new(arguments[0])
  var before=FileAccess.file_exists(MARKER)
  var result=Boot.start(store,Callable(),true)
- var verdict={"marker_before":before,"mounted":String(result.get("mounted","")),"marker_after":FileAccess.file_exists(MARKER)}
+ var verdict={"marker_before":before,"mounted":String(result.get("mounted","")),"marker_after":FileAccess.file_exists(MARKER),"user_dir":OS.get_user_data_dir()}
  if verdict.marker_after: verdict["content"]=FileAccess.get_file_as_string(MARKER)
  var handle=FileAccess.open(arguments[1],FileAccess.WRITE)
  if handle==null:
