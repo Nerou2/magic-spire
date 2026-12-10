@@ -274,7 +274,7 @@ func _flow_kind_facts(kind: String, _params: Dictionary) -> Array:
 func _item_use_kind_facts(_kind: String, params: Dictionary) -> Array:
  var item=_item(String(params.get("item","")))
  if item.is_empty(): return []
- return [Cards.ItemCards.conversion(self,item)] if command_domain_ready() else []
+ return item_action_facts(item.id)
 
 # A read batch owns its indexes; commands and subsequent views never reuse them.
 # Speculative installation replaces state, so it must use live queries instead.
@@ -3579,8 +3579,12 @@ func _item(id: String) -> Dictionary:
 
 # 道具域（批 R4 起、R5 收口）：显示事实的唯一来源；pack 与默认可行动分支由本函数派生。
 # 每件道具的可用操作（与执行分支的可用性一一对应）。item_id 非空时只产该件。
+# Single item_use producer for the table units and the point arm. The branch guard follows _phase_branch:
+# relic_bundle/departure keep their rows ahead of the domain check; domain_blocked and the climax/chain/retain
+# branches yield none (see ITEM_ABSENT_PHASES). One branch read per call, so cost stays linear in carried items.
 func item_action_facts(item_id: String="") -> Array:
  var facts=[]
+ if _phase_branch() in ["domain_blocked","overload_climax","card_chain","pending_retain"]: return facts
  for item in state.items:
   if item_id!="" and item.id!=item_id: continue
   facts.append(Cards.ItemCards.conversion(self,item))

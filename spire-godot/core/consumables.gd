@@ -61,17 +61,15 @@ static func reason(g, type: String) -> String:
   if g.state.sure_cast: return "本场战斗仍有一次必定成功的施法。"
  return ""
 
-# 道具使用事实（道具域，批 R4 起、R5 收口）：显示事实的唯一来源（docs/spec/candidate-removal.md「接口」T5／T8）。
-static func use_facts(g, item: Dictionary) -> Array:
- return [g.Cards.ItemCards.conversion(g,item)]
-
 # 非战斗可用道具的事实（道具域，批 R4 起、R5 收口）：existing＝已产出的显示事实，用于「同一道具只留
 # 一条使用点」的去重——与改动前的行扫描语义一致。
+# Rows come from g.item_action_facts (the one item_use producer and its branch guard); items already
+# answered are skipped before building, so every row is constructed once per table pass.
 static func noncombat_facts(g, existing: Array) -> Array:
  var facts=[]
  for item in g.state.items:
   if existing.any(func(entry):return entry.payload.kind=="item_use" and entry.payload.get("item","")==item.id): continue
-  facts.append_array(use_facts(g,item))
+  facts.append_array(g.item_action_facts(item.id))
  return facts
 
 # R4（docs/ondemand-copy.md「文案路由（收口阶段）」）：直呼点文案改走路由，正文留在本模块。
