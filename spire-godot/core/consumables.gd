@@ -61,7 +61,7 @@ static func reason(g, type: String) -> String:
   if g.state.sure_cast: return "本场战斗仍有一次必定成功的施法。"
  return ""
 
-# 非战斗可用道具的事实（道具域，批 R4 起、R5 收口）：existing＝已产出的显示事实，用于「同一道具只留
+# 道具使用事实的补齐块（道具域，批 R4 起、R5 收口）：existing＝已产出的显示事实，用于「同一道具只留
 # 一条使用点」的去重——与改动前的行扫描语义一致。
 # Rows come from g.item_action_facts (the one item_use producer and its branch guard); items already
 # answered are skipped before building, so every row is constructed once per table pass.

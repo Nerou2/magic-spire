@@ -2965,7 +2965,7 @@ func _unit_relic_bundle(_facts: Array, _groups: Array = []) -> Array:
 func _unit_departure(_facts: Array, _groups: Array = []) -> Array:
  return Departure.facts(self)
 
-# 非战斗道具（读累积表去重：不可独立增量，见单元表注释）。
+# 道具使用补齐（行取自 item_action_facts，受其分支守卫；读累积表去重：不可独立增量，见单元表注释）。
 func _unit_noncombat_consumables(facts: Array, _groups: Array = []) -> Array:
  var out=Consumables.noncombat_facts(self,facts)
  if not _phase_action_tail():
@@ -3606,7 +3606,8 @@ func command_domain_ready() -> bool:
  return Binding.state_issue(self)=="" and SpecialEquipment.validate(state.get("special_equipment"))==""
 
 # 道具操作块参与的阶段（＝_phase_facts 的非早退分支）：早退分支（休息选择／商店／宝箱／事件／捕获／
-# 巡视／监狱结束／地图／旅途／通关／奖励）与高潮／连锁／保留期不产出道具操作事实，只留非战斗可用道具与丢弃行。
+# 巡视／监狱结束／地图／旅途／通关／奖励）与高潮／连锁／保留期不产出道具操作事实；高潮／连锁／保留期与领域封锁
+# 也不产出任何 item_use 行（item_action_facts 的分支守卫）；遗物包与离开分支放行所携带的全部道具。
 const ITEM_ABSENT_PHASES=["rest_choice","shop","treasure","event","captured","inspection","prison_end","map","travel","cleared","reward"]
 
 func item_action_block() -> bool:
@@ -3616,7 +3617,7 @@ func item_action_block() -> bool:
  return not state.pending_retain
 
 # 道具域显示事实（批 R4 起、R5 收口；T5／T8）：同一批事实构建器 + 同一分支守卫（item_action_block 与
-# command_facts 的入口守卫）。分支面：relic bundle／departure 分支只留非战斗道具；其余阶段先取操作事实，
+# command_facts 的入口守卫）。分支面：relic bundle／departure 分支放行所携带的全部道具；其余阶段先取操作事实，
 # 再用非战斗块补齐，最后每件道具一条丢弃行。
 func item_facts() -> Array:
  var facts: Array=[]
