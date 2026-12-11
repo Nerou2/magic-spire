@@ -4636,21 +4636,29 @@ static func fact_lookup_all_kinds(t) -> void:
  # 抓不到这一类（跨夹具 params 在本夹具里天然不命中），故单列一层，每夹具每 kind 只调一次臂。
  var arm_problems=[]
  var arm_compared=0
+ var item_arm_compared=0
  for index in range(fixtures.size()):
   var g=fixtures[index][1]
   for kind in GameCore.COMMAND_KEYS:
    var source=String(CommandRegistry.entry(kind).get("source",""))
    if source.is_empty(): continue
    var vector=corpus.get(kind,[])
-   var canonical=g.command_params(kind,{} if vector.is_empty() else vector[0].params)
+   var canonicals=[g.command_params(kind,{} if vector.is_empty() else vector[0].params)]
+   # The item_use arm answers only for an item this fixture carries, and the corpus head names another
+   # fixture's item; probing every carried item makes a point arm that skips the item_action_facts branch
+   # guard (domain_blocked, climax, chain, retain) answer here and leave the table row set.
+   if kind=="item_use": canonicals=g.state.items.map(func(item):return g.command_params(kind,{"item":item.id,"target":"hand"}))
    var table_params=fact_lookup_table_keys(g,kind,tables[index])
-   for raw in g.call(source,kind,canonical):
-    if String(raw.payload.get("kind",""))!=kind: continue
-    var normalized=g.command_params(kind,raw.payload)
-    arm_compared+=1
-    if not table_params.has(JSON.stringify(normalized)): arm_problems.append("%s:%s arm row outside the table params=%s" % [String(fixtures[index][0]),kind,JSON.stringify(normalized)])
+   for canonical in canonicals:
+    for raw in g.call(source,kind,canonical):
+     if String(raw.payload.get("kind",""))!=kind: continue
+     var normalized=g.command_params(kind,raw.payload)
+     arm_compared+=1
+     if kind=="item_use": item_arm_compared+=1
+     if not table_params.has(JSON.stringify(normalized)): arm_problems.append("%s:%s arm row outside the table params=%s" % [String(fixtures[index][0]),kind,JSON.stringify(normalized)])
  t.check(arm_problems.is_empty(),"fact_lookup_all_kinds: every domain arm row is a table row of the same fixture (a state-derived arm that ignores its branch reddens here): "+str(arm_problems.slice(0,6)))
  t.check(arm_compared>0,"fact_lookup_all_kinds: the arm row-set layer compared at least one arm row have="+str(arm_compared))
+ t.check(item_arm_compared>0,"fact_lookup_all_kinds: the item_use arm answered at least one carried item, so the per-item probe is not vacuous have="+str(item_arm_compared))
  print("FACT LOOKUP ALL KINDS fixtures=%d pairs=%d dir1_rows=%d dir2_mutations=%d keys=%d member=%d corpus_kinds=%d cross=%d arm_rows=%d kinds_with_rows=%d" % [fixtures.size(),compared,totals.dir1,totals.dir2,totals.keys,totals.member,corpus_total.size(),cross_compared,arm_compared,presence.size()])
 
 # ==== B 批（K2）判据：域臂守卫、点查询不建整表、分支/前缀态冻结 ====
