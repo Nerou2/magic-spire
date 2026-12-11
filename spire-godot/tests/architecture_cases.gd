@@ -5015,12 +5015,15 @@ const PREFIX_BRANCH_TABLE_BASELINE={
  "sweep:rest|relic_bundle":["relic_bundle","10","7196bca0a9f94e03cf2ab93b5cd1340a"],
  "sweep:rest|departure":["action_tail","66","e949b0641fe2701016b4cb97205120ba"],
  "sweep:rest|domain_blocked":["domain_blocked","0","4f53cda18c2baa0c0354bb5f9a3ecbe5"],
- "flag:overload_climax":["overload_climax","8","91fe4fe40da6bea66211947686d2c924"],
- "flag:pending_retain":["pending_retain","13","94ea2deeeb5a14953f6ba77ff935c6a5"],
+ # The climax, retain and chain faces were re-frozen after the item guard fix: each was recomputed with the branch guard in
+ # core/game.gd::item_action_facts and lost the two rows that function used to build there. The previous faces
+ # (8/91fe4fe4..., 13/94ea2dee..., 8/59dfa83b...) recorded the defect output, where those branches still listed item_use.
+ "flag:overload_climax":["overload_climax","6","63ef64aa6bfbda1da4da1baeb6a906da"],
+ "flag:pending_retain":["pending_retain","11","27ad1da03773647669877d8712bb201b"],
  "flag:equipment_spell":["action_tail","106","55ee451295c918501446995e1286c4fc"],
  "flag:hook":["action_tail","68","1e7a49eb2465d3eca373d0a6651e50fe"],
  "flag:demo_exit":["cleared","6","c3015e145a6b2ad38c58820afc2cb755"],
- "flag:card_chain":["card_chain","8","59dfa83bf61872ab6c4343dd66eff644"],
+ "flag:card_chain":["card_chain","6","5d71b79f4a66b8222042f59fb4bc5cc4"],
  # The original non-enchant rows keep their face except the excluded kinds (REST_CARD_ORIGINAL_EXCLUDED_KINDS); this fixture adds 32 enchant rows: 30 card/affix pairs and two refresh payments.
  "flag:rest_card":["rest_choice","45","4f1ea9e7f23f6eff3eff7e6121e5750b"],
  "flag:reward_skip":["reward","9","e3579b72d805e7e9b561145d738155ca"],
