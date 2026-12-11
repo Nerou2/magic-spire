@@ -3580,11 +3580,11 @@ func _item(id: String) -> Dictionary:
 # 道具域（批 R4 起、R5 收口）：显示事实的唯一来源；pack 与默认可行动分支由本函数派生。
 # 每件道具的可用操作（与执行分支的可用性一一对应）。item_id 非空时只产该件。
 # Single item_use producer for the table units and the point arm. The branch guard follows _phase_branch:
-# relic_bundle/departure keep their rows ahead of the domain check; domain_blocked and the climax/chain/retain
-# branches yield none (see ITEM_ABSENT_PHASES). One branch read per call, so cost stays linear in carried items.
+# relic_bundle/departure keep their rows ahead of the domain check; the branches in ITEM_USE_ABSENT_BRANCHES
+# yield none. One branch read per call, so cost stays linear in carried items.
 func item_action_facts(item_id: String="") -> Array:
  var facts=[]
- if _phase_branch() in ["domain_blocked","overload_climax","card_chain","pending_retain"]: return facts
+ if _phase_branch() in ITEM_USE_ABSENT_BRANCHES: return facts
  for item in state.items:
   if item_id!="" and item.id!=item_id: continue
   facts.append(Cards.ItemCards.conversion(self,item))
@@ -3607,8 +3607,12 @@ func command_domain_ready() -> bool:
 
 # 道具操作块参与的阶段（＝_phase_facts 的非早退分支）：早退分支（休息选择／商店／宝箱／事件／捕获／
 # 巡视／监狱结束／地图／旅途／通关／奖励）与高潮／连锁／保留期不产出道具操作事实；高潮／连锁／保留期与领域封锁
-# 也不产出任何 item_use 行（item_action_facts 的分支守卫）；遗物包与离开分支放行所携带的全部道具。
+# 也不产出任何 item_use 行（ITEM_USE_ABSENT_BRANCHES）；遗物包与离开分支放行所携带的全部道具。
 const ITEM_ABSENT_PHASES=["rest_choice","shop","treasure","event","captured","inspection","prison_end","map","travel","cleared","reward"]
+
+# _phase_branch values for which item_action_facts yields no item_use row. Invariant: every entry is a
+# _phase_branch return value; relic_bundle and departure stay out, so those branches keep every carried item.
+const ITEM_USE_ABSENT_BRANCHES=["domain_blocked","overload_climax","card_chain","pending_retain"]
 
 func item_action_block() -> bool:
  if state.phase in ITEM_ABSENT_PHASES: return false
