@@ -4636,21 +4636,29 @@ static func fact_lookup_all_kinds(t) -> void:
  # 抓不到这一类（跨夹具 params 在本夹具里天然不命中），故单列一层，每夹具每 kind 只调一次臂。
  var arm_problems=[]
  var arm_compared=0
+ var item_arm_compared=0
  for index in range(fixtures.size()):
   var g=fixtures[index][1]
   for kind in GameCore.COMMAND_KEYS:
    var source=String(CommandRegistry.entry(kind).get("source",""))
    if source.is_empty(): continue
    var vector=corpus.get(kind,[])
-   var canonical=g.command_params(kind,{} if vector.is_empty() else vector[0].params)
+   var canonicals=[g.command_params(kind,{} if vector.is_empty() else vector[0].params)]
+   # The item_use arm answers only for an item this fixture carries, and the corpus head names another
+   # fixture's item; probing every carried item makes a point arm that skips the item_action_facts branch
+   # guard (domain_blocked, climax, chain, retain) answer here and leave the table row set.
+   if kind=="item_use": canonicals=g.state.items.map(func(item):return g.command_params(kind,{"item":item.id,"target":"hand"}))
    var table_params=fact_lookup_table_keys(g,kind,tables[index])
-   for raw in g.call(source,kind,canonical):
-    if String(raw.payload.get("kind",""))!=kind: continue
-    var normalized=g.command_params(kind,raw.payload)
-    arm_compared+=1
-    if not table_params.has(JSON.stringify(normalized)): arm_problems.append("%s:%s arm row outside the table params=%s" % [String(fixtures[index][0]),kind,JSON.stringify(normalized)])
+   for canonical in canonicals:
+    for raw in g.call(source,kind,canonical):
+     if String(raw.payload.get("kind",""))!=kind: continue
+     var normalized=g.command_params(kind,raw.payload)
+     arm_compared+=1
+     if kind=="item_use": item_arm_compared+=1
+     if not table_params.has(JSON.stringify(normalized)): arm_problems.append("%s:%s arm row outside the table params=%s" % [String(fixtures[index][0]),kind,JSON.stringify(normalized)])
  t.check(arm_problems.is_empty(),"fact_lookup_all_kinds: every domain arm row is a table row of the same fixture (a state-derived arm that ignores its branch reddens here): "+str(arm_problems.slice(0,6)))
  t.check(arm_compared>0,"fact_lookup_all_kinds: the arm row-set layer compared at least one arm row have="+str(arm_compared))
+ t.check(item_arm_compared>0,"fact_lookup_all_kinds: the item_use arm answered at least one carried item, so the per-item probe is not vacuous have="+str(item_arm_compared))
  print("FACT LOOKUP ALL KINDS fixtures=%d pairs=%d dir1_rows=%d dir2_mutations=%d keys=%d member=%d corpus_kinds=%d cross=%d arm_rows=%d kinds_with_rows=%d" % [fixtures.size(),compared,totals.dir1,totals.dir2,totals.keys,totals.member,corpus_total.size(),cross_compared,arm_compared,presence.size()])
 
 # ==== B 批（K2）判据：域臂守卫、点查询不建整表、分支/前缀态冻结 ====
@@ -5015,12 +5023,15 @@ const PREFIX_BRANCH_TABLE_BASELINE={
  "sweep:rest|relic_bundle":["relic_bundle","10","7196bca0a9f94e03cf2ab93b5cd1340a"],
  "sweep:rest|departure":["action_tail","66","e949b0641fe2701016b4cb97205120ba"],
  "sweep:rest|domain_blocked":["domain_blocked","0","4f53cda18c2baa0c0354bb5f9a3ecbe5"],
- "flag:overload_climax":["overload_climax","8","91fe4fe40da6bea66211947686d2c924"],
- "flag:pending_retain":["pending_retain","13","94ea2deeeb5a14953f6ba77ff935c6a5"],
+ # The climax, retain and chain faces were re-frozen after the item guard fix: each was recomputed with the branch guard in
+ # core/game.gd::item_action_facts and lost the two rows that function used to build there. The previous faces
+ # (8/91fe4fe4..., 13/94ea2dee..., 8/59dfa83b...) recorded the defect output, where those branches still listed item_use.
+ "flag:overload_climax":["overload_climax","6","63ef64aa6bfbda1da4da1baeb6a906da"],
+ "flag:pending_retain":["pending_retain","11","27ad1da03773647669877d8712bb201b"],
  "flag:equipment_spell":["action_tail","106","55ee451295c918501446995e1286c4fc"],
  "flag:hook":["action_tail","68","1e7a49eb2465d3eca373d0a6651e50fe"],
  "flag:demo_exit":["cleared","6","c3015e145a6b2ad38c58820afc2cb755"],
- "flag:card_chain":["card_chain","8","59dfa83bf61872ab6c4343dd66eff644"],
+ "flag:card_chain":["card_chain","6","5d71b79f4a66b8222042f59fb4bc5cc4"],
  # The original non-enchant rows keep their face except the excluded kinds (REST_CARD_ORIGINAL_EXCLUDED_KINDS); this fixture adds 32 enchant rows: 30 card/affix pairs and two refresh payments.
  "flag:rest_card":["rest_choice","45","4f1ea9e7f23f6eff3eff7e6121e5750b"],
  "flag:reward_skip":["reward","9","e3579b72d805e7e9b561145d738155ca"],
