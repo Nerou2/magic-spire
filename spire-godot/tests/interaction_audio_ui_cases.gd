@@ -115,11 +115,28 @@ static func settings(t) -> void:
   var owner=""
   for line in FileAccess.get_file_as_string(file).split("\n"):
    if line.begins_with("func "): owner=line.get_slice("(",0).trim_prefix("func ")
+   if line.strip_edges().begins_with("#"): continue
    if "AudioServer.set_bus_" in line: writers.append(file.get_file()+"::"+owner)
    elif "apply_master_bus(" in line and not line.begins_with("func "): callers.append(file.get_file()+"::"+owner)
  t.check(writers==["display_settings.gd::apply_master_bus","display_settings.gd::apply_master_bus"] and callers==["display_settings.gd::set_master_audio","main.gd::_ready"],"SFX one function writes the Master bus, called at startup and on player change only: writers="+str(writers)+" callers="+str(callers))
  channel_persists(t,"master_muted",false,"master_volume",1.0)
+ ui.display_settings.master_muted=false;ui.display_settings.master_volume=1.0
+ if t.screenshots.any(func(name):return String(name).begins_with("ui-audio-")): await sound_page_shots(t,bus_mute,bus_db)
  ui._close_drawers();ui._refresh_drawers();await t.frames()
+
+# Review screenshots of the sound page (written only when named): default state at three viewports, then the
+# master mute on at 1920x1080. The bus and fields return to the run's starting state afterwards.
+static func sound_page_shots(t, bus_mute: bool, bus_db: float) -> void:
+ var ui=t.ui;var old_size=t.root.size
+ for size in [Vector2i(1280,720),Vector2i(1920,1080),Vector2i(2400,1080)]:
+  t.root.size=size;ui._close_drawers();ui._open_drawer("show_options");ui.options_tab="audio";ui._refresh_drawers();await t.frames(8)
+  await t.capture("ui-audio-%dx%d.png" % [size.x,size.y])
+ t.root.size=Vector2i(1920,1080)
+ ui.display_settings.set_master_audio(true,1.0);ui._refresh_drawers();await t.frames(8)
+ await t.capture("ui-audio-1920x1080-muted.png")
+ ui.display_settings.set_master_audio(bus_mute,db_to_linear(bus_db))
+ ui.display_settings.master_muted=false;ui.display_settings.master_volume=1.0
+ t.root.size=old_size;await t.frames(8)
 
 # Every .gd file below a directory, sorted, for source-shape checks.
 static func ui_sources(directory: String) -> Array:

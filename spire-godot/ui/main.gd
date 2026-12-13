@@ -233,11 +233,14 @@ func _ready() -> void:
  get_window().title=str(ProjectSettings.get_setting("application/config/name"))+" v"+UpdateStore.effective_version()
  shop_chatter_rng.randomize()
  display_settings.initialize(get_window(),persistence_enabled)
+ if persistence_enabled: display_settings.apply_master_bus()
  localization.set_locale(display_settings.locale)
  card_music=preload("res://ui/card_music.gd").new();add_child(card_music)
  card_music.configure(display_settings.card_music_enabled,display_settings.card_music_volume)
  equipment_audio=preload("res://ui/equipment_audio.gd").new();add_child(equipment_audio)
+ equipment_audio.configure(display_settings.equipment_sound_enabled,display_settings.equipment_sound_volume)
  hero_voice=preload("res://ui/hero_voice.gd").new();add_child(hero_voice)
+ hero_voice.configure(display_settings.hero_voice_enabled,display_settings.hero_voice_volume)
  interaction_audio=preload("res://ui/interaction_audio.gd").new();interaction_audio.host=self;add_child(interaction_audio)
  interaction_audio.configure(display_settings.interaction_audio_enabled,display_settings.interaction_audio_volume)
  theme=Palette.controls()
@@ -4700,17 +4703,27 @@ func _options_drawer() -> void:
  content.add_child(speed)
 
 func _audio_options(content: Control) -> void:
+ content=_scroll(content)
+ content.get_parent().name="AudioOptionsScroll"
+ _audio_option(content,{"name":"Master","key":"master","toggle_name":"MasterMuted","toggle_key":"master_muted","enabled_text":"全部静音","volume_text":"主音量 · {percent}%","enabled":display_settings.master_muted,"volume":display_settings.master_volume},func(muted,value):
+  display_settings.set_master_audio(muted,value))
  _audio_option(content,{"name":"InteractionAudio","key":"interaction_audio","enabled_text":"播放交互音效","volume_text":"音效音量 · {percent}%","enabled":display_settings.interaction_audio_enabled,"volume":display_settings.interaction_audio_volume},func(enabled,value):
   display_settings.set_interaction_audio(enabled,value);interaction_audio.configure(enabled,value))
  _audio_option(content,{"name":"CardMusic","key":"music","enabled_text":"打出卡牌时播放音乐","volume_text":"音乐音量 · {percent}%","enabled":display_settings.card_music_enabled,"volume":display_settings.card_music_volume},func(enabled,value):
   display_settings.set_card_music(enabled,value);card_music.configure(enabled,value))
  _audio_option(content,{"name":"DoubaoVoice","key":"doubao_voice","enabled_text":"播放豆包语音","volume_text":"豆包语音音量 · {percent}%","enabled":display_settings.doubao_voice_enabled,"volume":display_settings.doubao_voice_volume},func(enabled,value):
   display_settings.set_doubao_voice(enabled,value);takeover_presenter.configure_voice())
+ _audio_option(content,{"name":"EquipmentSound","key":"equipment_sound","enabled_text":"播放装备音效","volume_text":"装备音效音量 · {percent}%","enabled":display_settings.equipment_sound_enabled,"volume":display_settings.equipment_sound_volume},func(enabled,value):
+  display_settings.set_equipment_sound(enabled,value);equipment_audio.configure(enabled,value))
+ _audio_option(content,{"name":"HeroVoice","key":"hero_voice","enabled_text":"播放角色语音","volume_text":"角色语音音量 · {percent}%","enabled":display_settings.hero_voice_enabled,"volume":display_settings.hero_voice_volume},func(enabled,value):
+  display_settings.set_hero_voice(enabled,value);hero_voice.configure(enabled,value))
  if display_settings.save_error!="": content.add_child(_label(display_settings.save_error,14,RED))
 
+# The switch is <name>Enabled / ui.settings.<key>_enabled unless spec names another (toggle_name, toggle_key),
+# as the master mute does; update receives the switch state and the volume fraction either way.
 func _audio_option(content: Control, spec: Dictionary, update: Callable) -> void:
- var toggle=CheckButton.new();toggle.name=spec.name+"Enabled"
- toggle.text=_text("ui.settings."+spec.key+"_enabled",spec.enabled_text);toggle.button_pressed=spec.enabled
+ var toggle=CheckButton.new();toggle.name=spec.get("toggle_name",spec.name+"Enabled")
+ toggle.text=_text("ui.settings."+spec.get("toggle_key",spec.key+"_enabled"),spec.enabled_text);toggle.button_pressed=spec.enabled
  content.add_child(toggle)
  var caption=_label(_text("ui.settings."+spec.key+"_volume",spec.volume_text,{"percent":roundi(spec.volume*100)}),19,GOLD)
  caption.name=spec.name+"VolumeLabel";content.add_child(caption)

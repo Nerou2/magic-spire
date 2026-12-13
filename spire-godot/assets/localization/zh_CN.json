@@ -408,6 +408,30 @@
       "text": "豆包语音音量 · {percent}%",
       "context": "豆包语音独立音量百分比"
     },
+    "ui.settings.master_muted": {
+      "text": "全部静音",
+      "context": "总静音开关，作用于全部声音"
+    },
+    "ui.settings.master_volume": {
+      "text": "主音量 · {percent}%",
+      "context": "主音量百分比，作用于全部声音"
+    },
+    "ui.settings.equipment_sound_enabled": {
+      "text": "播放装备音效",
+      "context": "装备音效独立开关"
+    },
+    "ui.settings.equipment_sound_volume": {
+      "text": "装备音效音量 · {percent}%",
+      "context": "装备音效独立音量百分比"
+    },
+    "ui.settings.hero_voice_enabled": {
+      "text": "播放角色语音",
+      "context": "角色语音独立开关"
+    },
+    "ui.settings.hero_voice_volume": {
+      "text": "角色语音音量 · {percent}%",
+      "context": "角色语音独立音量百分比"
+    },
     "ui.settings.update_check": {
       "text": "启动时检查更新",
       "context": "设置页：启动时自动检查更新的开关"
