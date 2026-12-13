@@ -7,6 +7,10 @@ static func boot(t, store) -> void:
  var old=t.ui;t.root.remove_child(old);old.queue_free()
  t.ui=load("res://main.tscn").instantiate();t.ui.saves=store
  t.ui.display_settings.path="res://build/home-display-%s.cfg" % Time.get_ticks_usec()
+ # Startup writes the settings file's master pair to the Master bus: seed the isolated file with the run's
+ # current bus state so booting a fresh window leaves the bus as the run had it.
+ var bus=ConfigFile.new();bus.set_value("audio","master_muted",AudioServer.is_bus_mute(0));bus.set_value("audio","master_volume",db_to_linear(AudioServer.get_bus_volume_db(0)))
+ bus.save(t.ui.display_settings.path)
  t.root.add_child(t.ui);await t.frames()
 
 static func run(t) -> void:
