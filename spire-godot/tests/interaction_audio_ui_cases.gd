@@ -131,6 +131,13 @@ static func sound_page_shots(t, bus_mute: bool, bus_db: float) -> void:
  for size in [Vector2i(1280,720),Vector2i(1920,1080),Vector2i(2400,1080)]:
   t.root.size=size;ui._close_drawers();ui._open_drawer("show_options");ui.options_tab="audio";ui._refresh_drawers();await t.frames(8)
   await t.capture("ui-audio-%dx%d.png" % [size.x,size.y])
+  # Bottom of the page through the scroll bar: the last two rows must be inside the visible area.
+  var scroll=ui.find_child("AudioOptionsScroll",true,false)
+  var bar=scroll.get_v_scroll_bar();bar.value=bar.max_value-bar.page;await t.frames(8)
+  var view=scroll.get_global_rect()
+  var rows=["EquipmentSoundEnabled","HeroVoiceEnabled"].map(func(name):return ui.find_child(name,true,false))
+  t.check(rows.all(func(n):return n!=null and view.encloses(n.get_global_rect())),"SFX sound page scrolled to the bottom shows the equipment sound and hero voice switches at %dx%d" % [size.x,size.y])
+  await t.capture("ui-audio-%dx%d-bottom.png" % [size.x,size.y])
  t.root.size=Vector2i(1920,1080)
  ui.display_settings.set_master_audio(true,1.0);ui._refresh_drawers();await t.frames(8)
  await t.capture("ui-audio-1920x1080-muted.png")

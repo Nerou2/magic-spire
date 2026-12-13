@@ -3,15 +3,40 @@ const Store=preload("res://core/save_store.gd")
 const Click=preload("res://tests/interface_ui_cases.gd")
 const Pointer=preload("res://tests/target_sidebar_ui_cases.gd")
 
-static func boot(t, store) -> void:
+static func boot(t, store, settings: ConfigFile=null, persist: bool=true) -> void:
  var old=t.ui;t.root.remove_child(old);old.queue_free()
- t.ui=load("res://main.tscn").instantiate();t.ui.saves=store
+ t.ui=load("res://main.tscn").instantiate();t.ui.saves=store;t.ui.persistence_enabled=persist
  t.ui.display_settings.path="res://build/home-display-%s.cfg" % Time.get_ticks_usec()
- # Startup writes the settings file's master pair to the Master bus: seed the isolated file with the run's
- # current bus state so booting a fresh window leaves the bus as the run had it.
- var bus=ConfigFile.new();bus.set_value("audio","master_muted",AudioServer.is_bus_mute(0));bus.set_value("audio","master_volume",db_to_linear(AudioServer.get_bus_volume_db(0)))
+ # Startup writes the settings file's master pair to the Master bus: unless a file is given, seed the isolated
+ # file with the run's current bus state so booting a fresh window leaves the bus as the run had it.
+ var bus=settings
+ if bus==null:
+  bus=ConfigFile.new();bus.set_value("audio","master_muted",AudioServer.is_bus_mute(0));bus.set_value("audio","master_volume",db_to_linear(AudioServer.get_bus_volume_db(0)))
  bus.save(t.ui.display_settings.path)
  t.root.add_child(t.ui);await t.frames()
+
+# Real startup of a fresh main.tscn window: with persistence on, main.gd::_ready applies the settings file's
+# master pair to the Master bus; with persistence off it leaves the bus alone. The bus returns to the
+# run's starting state afterwards (checks never abort, so the restore always runs).
+static func startup_master_bus(t) -> void:
+ var start=[AudioServer.is_bus_mute(0),AudioServer.get_bus_volume_db(0)]
+ var store=Store.new("res://build/home-bus-ui-"+str(Time.get_ticks_usec()))
+ var file=ConfigFile.new();file.set_value("audio","master_muted",true);file.set_value("audio","master_volume",0.5)
+ await boot(t,store,file)
+ var bus=[AudioServer.is_bus_mute(0),AudioServer.get_bus_volume_db(0)]
+ # Tolerance 0.01 dB: the bus stores float32 dB.
+ t.check(bus[0] and absf(bus[1]-linear_to_db(0.5))<=0.01,"HOME BUS persistent startup applies the settings file's master mute and volume to the Master bus: bus="+str(bus))
+ # The bus now differs from the default pair, so a persistence-off startup that wrote its reset fields would show.
+ var before=bus
+ await boot(t,store,file,false)
+ bus=[AudioServer.is_bus_mute(0),AudioServer.get_bus_volume_db(0)]
+ t.check(bus[0]==before[0] and absf(bus[1]-before[1])<=0.01,"HOME BUS startup with persistence off leaves the Master bus as it was: before="+str(before)+" bus="+str(bus))
+ var bare=ConfigFile.new();bare.set_value("display","vsync_enabled",true)
+ await boot(t,store,bare)
+ bus=[AudioServer.is_bus_mute(0),AudioServer.get_bus_volume_db(0)]
+ t.check(not bus[0] and absf(bus[1])<=0.01,"HOME BUS persistent startup with no [audio] section sets the Master bus to its defaults: bus="+str(bus))
+ var restore=preload("res://ui/display_settings.gd").new()
+ restore.master_muted=start[0];restore.master_volume=db_to_linear(start[1]);restore.apply_master_bus()
 
 static func run(t) -> void:
  var store=Store.new("res://build/home-ui-"+str(Time.get_ticks_usec()))
@@ -73,6 +98,7 @@ static func run(t) -> void:
  await preload("res://tests/witch_character_ui_cases.gd").run(t)
  await seed_entry(t)
  await elite_opening(t)
+ await startup_master_bus(t)
 
 static func elite_opening(t) -> void:
  var store=Store.new("res://build/elite-opening-ui-"+str(Time.get_ticks_usec()))
