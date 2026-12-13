@@ -10,6 +10,8 @@ var started_at=Time.get_ticks_msec()
 var external_mouse_events=0
 var mouse_position=Vector2.ZERO
 var drag_test_slot=""
+# Master bus state after the sandbox preset was applied; every suite must leave it unchanged.
+var master_bus: Array=[]
 const UI_MODULES={"enchantments":"res://tests/enchantment_ui_cases.gd","localization":"res://tests/localization_ui_cases.gd","card_power":"res://tests/card_power_ui_cases.gd","encyclopedia":"res://tests/encyclopedia_ui_cases.gd","home_persistence":"res://tests/home_persistence_ui_cases.gd","siphon":"res://tests/siphon_ui_cases.gd","card_splash":"res://tests/card_splash_ui_cases.gd","display":"res://tests/display_ui_cases.gd","basic_attacks":"res://tests/basic_attack_ui_cases.gd","trader":"res://tests/trader_ui_cases.gd","installed_tools":"res://tests/installed_tools_ui_cases.gd","exploration":"res://tests/exploration_ui_cases.gd","hand_assist":"res://tests/hand_assist_ui_cases.gd","shoulder":"res://tests/shoulder_ui_cases.gd","slip_motion":"res://tests/slip_motion_ui_cases.gd","torso_binding":"res://tests/torso_binding_ui_cases.gd",
  "items":"res://tests/item_inventory_ui_cases.gd",
  "touch":"res://tests/touch_ui_cases.gd",
@@ -73,6 +75,10 @@ func module_checks(selected: Array) -> void:
 
 func finish_checks() -> void:
  load(UI_MODULES["display"]).present_demand_recorder_cleanup(self)
+ if not master_bus.is_empty():
+  var now=[AudioServer.is_bus_mute(0),AudioServer.get_bus_volume_db(0)]
+  print("UI MASTER BUS: start muted=%s db=%s, end muted=%s db=%s" % [master_bus[0],master_bus[1],now[0],now[1]])
+  check(now==master_bus,"AUDIO the Master bus keeps the run's starting mute and volume through every selected suite")
  print("UI TIME: %d ms" % (Time.get_ticks_msec()-started_at))
  print("UI INPUT: ",external_mouse_events," OS mouse events isolated from scripted pointer")
  var passed=failures.is_empty() and engine_errors.count()==0
@@ -669,6 +675,12 @@ func _run() -> void:
  root.add_child(ui)
  await frames()
  if engine_errors.count()>0: finish_checks();return
+ # The window runs with persistence off, so startup leaves the Master bus alone; apply the user-directory
+ # preset here through the product reader and the one bus writer, so acceptance runs can start muted.
+ var audio_prefs=preload("res://ui/display_settings.gd").new()
+ if audio_prefs._read_settings(audio_prefs.path): audio_prefs.apply_master_bus()
+ master_bus=[AudioServer.is_bus_mute(0),AudioServer.get_bus_volume_db(0)]
+ print("UI MASTER BUS PRESET: muted=%s db=%s" % master_bus)
  DirAccess.make_dir_recursive_absolute("res://build")
  await module_checks(selected)
  finish_checks()

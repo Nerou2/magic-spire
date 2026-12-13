@@ -1555,6 +1555,9 @@ static func legacy_settings(directory: String) -> void:
  display.card_music_enabled=false;display.card_music_volume=0.35
  display.doubao_voice_enabled=false;display.doubao_voice_volume=0.5
  display.interaction_audio_enabled=false;display.interaction_audio_volume=0.25
+ display.master_muted=true;display.master_volume=0.6
+ display.equipment_sound_enabled=false;display.equipment_sound_volume=0.4
+ display.hero_voice_enabled=false;display.hero_voice_volume=0.3
  display.save()
  var keys=KeyBindings.new()
  keys.path=directory.path_join("key-bindings.cfg")
