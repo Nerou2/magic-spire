@@ -3,11 +3,32 @@ const Audio=preload("res://ui/equipment_audio.gd")
 const VoiceProfile=preload("res://data/girl_sound_profile.gd")
 const Queries=preload("res://ui/target_queries.gd")
 const Rules=preload("res://tests/equipment_audio_cases.gd")
+const Settings=preload("res://ui/display_settings.gd")
+const Sfx=preload("res://tests/interaction_audio_ui_cases.gd")
 
 static func run(t) -> void:
  var ui=t.ui;ui.restart(42);await t.frames()
  var player=ui.equipment_audio
  t.check(player.stream is AudioStreamMP3 and not player.stream.loop and player.stream.get_length()>0 and player.max_polyphony==8,"AUDIO imported clip is finite and supports overlapping operation tails")
+ # Settings channel: the default keeps the former fixed -9 dB; off or zero stops at once and drops later cues;
+ # switching back on plays only cues that arrive afterwards.
+ var quiet=Settings.new().equipment_sound_volume
+ t.check(Settings.new().equipment_sound_enabled and quiet==db_to_linear(-9.0) and player.enabled and player.volume_db==-9.0,"AUDIO equipment sound defaults on at the former fixed -9 dB")
+ player.consume([Audio.CUE]);var started=player.playing;player.configure(false,quiet)
+ t.check(started and not player.playing,"AUDIO turning equipment sound off stops the playing clip at once")
+ player.consume([Audio.CUE]);await t.frames(2,false)
+ t.check(not player.playing,"AUDIO equipment sound off drops later cues without queueing them")
+ player.configure(true,quiet);await t.frames(2,false)
+ t.check(not player.playing and player.volume_db==-9.0,"AUDIO switching equipment sound back on does not replay cues dropped while off")
+ player.consume([Audio.CUE])
+ t.check(player.playing,"AUDIO equipment sound plays a cue that arrives after switching back on")
+ player.configure(true,0.0)
+ t.check(not player.playing,"AUDIO zero equipment volume stops the playing clip")
+ player.consume([Audio.CUE])
+ t.check(not player.playing,"AUDIO zero equipment volume drops later cues")
+ player.configure(true,quiet)
+ Sfx.channel_persists(t,"equipment_sound_enabled",true,"equipment_sound_volume",quiet)
+ await Sfx.channel_row(t,"EquipmentSound","equipment_sound",player,"播放装备音效","装备音效音量 · {percent}%")
  var before=ui.game.export_snapshot()
  player.consume([]);player.consume(["unrelated"])
  t.check(not player.playing,"AUDIO empty and unrelated receipts are silent")

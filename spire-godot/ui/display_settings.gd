@@ -61,6 +61,16 @@ var doubao_voice_enabled=true
 var doubao_voice_volume=0.32
 var interaction_audio_enabled=true
 var interaction_audio_volume=0.7
+# The equipment and hero players used to sit at a fixed -9 dB; this default maps back to exactly that
+# level through linear_to_db, so an upgrade keeps their loudness.
+const CUE_DEFAULT_DB=-9.0
+var equipment_sound_enabled=true
+var equipment_sound_volume=db_to_linear(CUE_DEFAULT_DB)
+var hero_voice_enabled=true
+var hero_voice_volume=db_to_linear(CUE_DEFAULT_DB)
+# Master controls act on AudioServer bus 0 through apply_master_bus() only.
+var master_muted=false
+var master_volume=1.0
 
 const MODES=["窗口","无边框窗口","全屏"]
 const FRAME_LIMITS=[60,120,240,0]
@@ -103,6 +113,10 @@ func initialize(target: Window, persist: bool=true) -> void:
  card_music_enabled=true;card_music_volume=0.2
  doubao_voice_enabled=true;doubao_voice_volume=0.32
  interaction_audio_enabled=true;interaction_audio_volume=0.7
+ equipment_sound_enabled=true;equipment_sound_volume=db_to_linear(CUE_DEFAULT_DB)
+ hero_voice_enabled=true;hero_voice_volume=db_to_linear(CUE_DEFAULT_DB)
+ # Fields only: the bus keeps whatever apply_master_bus() last wrote.
+ master_muted=false;master_volume=1.0
  frame_limit=60;vsync_enabled=true
  reduced_card_motion=false
  update_check_enabled=true
@@ -140,22 +154,19 @@ func _read_settings(file: String) -> bool:
  if config.load(file)!=OK: return false
  var saved_locale=config.get_value("localization","locale",locale)
  if Localization.supported(saved_locale): locale=saved_locale
- var saved_music=config.get_value("audio","card_music_enabled",card_music_enabled)
- var saved_volume=config.get_value("audio","card_music_volume",card_music_volume)
- if saved_music is bool: card_music_enabled=saved_music
- if (saved_volume is float or saved_volume is int) and is_finite(float(saved_volume)):
-  card_music_volume=clampf(float(saved_volume),0.0,1.0)
- var saved_voice=config.get_value("audio","doubao_voice_enabled",doubao_voice_enabled)
- var saved_voice_volume=config.get_value("audio","doubao_voice_volume",doubao_voice_volume)
- if saved_voice is bool: doubao_voice_enabled=saved_voice
- if (saved_voice_volume is float or saved_voice_volume is int) and is_finite(float(saved_voice_volume)):
-  doubao_voice_volume=clampf(float(saved_voice_volume),0.0,1.0)
+ card_music_enabled=_audio_flag(config,"card_music_enabled",card_music_enabled)
+ card_music_volume=_audio_volume(config,"card_music_volume",card_music_volume)
+ doubao_voice_enabled=_audio_flag(config,"doubao_voice_enabled",doubao_voice_enabled)
+ doubao_voice_volume=_audio_volume(config,"doubao_voice_volume",doubao_voice_volume)
  var saved_fixed=config.get_value("art","fixed_hero_portrait",fixed_hero_portrait)
- var saved_effects=config.get_value("audio","interaction_audio_enabled",interaction_audio_enabled)
- var saved_effects_volume=config.get_value("audio","interaction_audio_volume",interaction_audio_volume)
- if saved_effects is bool: interaction_audio_enabled=saved_effects
- if (saved_effects_volume is float or saved_effects_volume is int) and is_finite(float(saved_effects_volume)):
-  interaction_audio_volume=clampf(float(saved_effects_volume),0.0,1.0)
+ interaction_audio_enabled=_audio_flag(config,"interaction_audio_enabled",interaction_audio_enabled)
+ interaction_audio_volume=_audio_volume(config,"interaction_audio_volume",interaction_audio_volume)
+ equipment_sound_enabled=_audio_flag(config,"equipment_sound_enabled",equipment_sound_enabled)
+ equipment_sound_volume=_audio_volume(config,"equipment_sound_volume",equipment_sound_volume)
+ hero_voice_enabled=_audio_flag(config,"hero_voice_enabled",hero_voice_enabled)
+ hero_voice_volume=_audio_volume(config,"hero_voice_volume",hero_voice_volume)
+ master_muted=_audio_flag(config,"master_muted",master_muted)
+ master_volume=_audio_volume(config,"master_volume",master_volume)
  if saved_fixed is bool: fixed_hero_portrait=saved_fixed
  var saved_chastity=config.get_value("gameplay","chastity_locks_enabled",chastity_locks_enabled)
  var saved_chance=config.get_value("gameplay","chastity_lock_chance",chastity_lock_chance)
@@ -193,6 +204,17 @@ func _read_settings(file: String) -> bool:
  if saved_mode is int and saved_mode in range(MODES.size()): mode=saved_mode
  if saved_size is Vector2i and saved_size.x>=640 and saved_size.y>=360: resolution=saved_size
  return true
+
+# [audio] switch: a non-boolean or missing value keeps what the owner held.
+static func _audio_flag(config: ConfigFile, key: String, current: bool) -> bool:
+ var saved=config.get_value("audio",key,current)
+ return saved if saved is bool else current
+
+# [audio] volume: a finite number clamps to [0,1]; anything else keeps what the owner held.
+static func _audio_volume(config: ConfigFile, key: String, current: float) -> float:
+ var saved=config.get_value("audio",key,current)
+ if (saved is float or saved is int) and is_finite(float(saved)): return clampf(float(saved),0.0,1.0)
+ return current
 
 func set_mode(value: int) -> void:
  if mobile: return
@@ -263,6 +285,12 @@ func save() -> void:
  config.set_value("audio","doubao_voice_volume",doubao_voice_volume)
  config.set_value("audio","interaction_audio_enabled",interaction_audio_enabled)
  config.set_value("audio","interaction_audio_volume",interaction_audio_volume)
+ config.set_value("audio","equipment_sound_enabled",equipment_sound_enabled)
+ config.set_value("audio","equipment_sound_volume",equipment_sound_volume)
+ config.set_value("audio","hero_voice_enabled",hero_voice_enabled)
+ config.set_value("audio","hero_voice_volume",hero_voice_volume)
+ config.set_value("audio","master_muted",master_muted)
+ config.set_value("audio","master_volume",master_volume)
  if config.save(path)!=OK: save_error="设置保存失败，请重试。"
 
 func set_locale(value: String) -> bool:
@@ -293,6 +321,25 @@ func set_doubao_voice(enabled: bool, volume: float) -> void:
 func set_interaction_audio(enabled: bool, volume: float) -> void:
  interaction_audio_enabled=enabled;interaction_audio_volume=clampf(volume,0.0,1.0)
  save()
+
+func set_equipment_sound(enabled: bool, volume: float) -> void:
+ equipment_sound_enabled=enabled;equipment_sound_volume=clampf(volume,0.0,1.0)
+ save()
+
+func set_hero_voice(enabled: bool, volume: float) -> void:
+ hero_voice_enabled=enabled;hero_voice_volume=clampf(volume,0.0,1.0)
+ save()
+
+func set_master_audio(muted: bool, volume: float) -> void:
+ master_muted=muted;master_volume=clampf(volume,0.0,1.0)
+ save()
+ apply_master_bus()
+
+# The only writer of the Master bus (bus 0): called once after startup reads the settings and on each
+# player change. Every player routes through Master, so later players are covered without their own hook.
+func apply_master_bus() -> void:
+ AudioServer.set_bus_mute(0,master_muted)
+ AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume,0.0001)))
 
 func set_chastity_locks(enabled: bool) -> void:
  chastity_locks_enabled=enabled and not fixed_hero_portrait

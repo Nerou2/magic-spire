@@ -408,6 +408,30 @@
       "source": "豆包语音音量 · {percent}%",
       "text": "Doubao Voice Volume · {percent}%"
     },
+    "ui.settings.master_muted": {
+      "source": "全部静音",
+      "text": "Mute all"
+    },
+    "ui.settings.master_volume": {
+      "source": "主音量 · {percent}%",
+      "text": "Master volume · {percent}%"
+    },
+    "ui.settings.equipment_sound_enabled": {
+      "source": "播放装备音效",
+      "text": "Play equipment sounds"
+    },
+    "ui.settings.equipment_sound_volume": {
+      "source": "装备音效音量 · {percent}%",
+      "text": "Equipment sound volume · {percent}%"
+    },
+    "ui.settings.hero_voice_enabled": {
+      "source": "播放角色语音",
+      "text": "Play character voice"
+    },
+    "ui.settings.hero_voice_volume": {
+      "source": "角色语音音量 · {percent}%",
+      "text": "Character voice volume · {percent}%"
+    },
     "ui.settings.update_check": {
       "source": "启动时检查更新",
       "text": "Check for updates at startup"
