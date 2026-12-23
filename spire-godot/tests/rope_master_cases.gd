@@ -499,7 +499,7 @@ static func play_climax_piles(t) -> void:
    if row.get("helper",false) and c.valid and c.payload.kind=="card" and c.payload.get("uid","")==card.uid and c.payload.get("target","")!="": chosen=c;break
   g.state.pressure=g.Pressure.maximum(g)-row.gap
   var result=g.dispatch(g.command(chosen.payload,g.state.version),g.state.version) if chosen.valid else {"ok":false,"error":"no candidate "+str(t.find_action(g,"card",extra).get("reason",""))}
-  var domain="PLAY CLIMAX %s (%s):" % [row.name,row.card]
+  var domain="PLAY CLIMAX play_climax_piles %s (%s):" % [row.name,row.card]
   # Red before the fix: the swept card is also settled, validate rejects the duplicate and the action rolls back.
   t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
   t.check(piles_of(g,card.uid)==[row.pile],domain+" the played card lands once in %s: %s" % [row.pile,piles_of(g,card.uid)])
@@ -527,8 +527,8 @@ static func play_climax_piles(t) -> void:
    if not result.ok or not result.spell_failed: continue
    outcomes[desire]=true
    var expected=["discard"] if desire>0 else ["hand"]
-   t.check(piles_of(g,card.uid)==expected and bool(g.state.overloaded)==(desire>0),"PLAY CLIMAX failed cast (seed %d desire %d): card stays in hand unless the climax sweeps it once: %s" % [seed_value,desire,piles_of(g,card.uid)])
- t.check(outcomes.has(0) and outcomes.has(5),"PLAY CLIMAX failed cast sample covers both the swept and the kept hand: %s" % [outcomes.keys()])
+   t.check(piles_of(g,card.uid)==expected and bool(g.state.overloaded)==(desire>0),"PLAY CLIMAX play_climax_piles failed cast (seed %d desire %d): card stays in hand unless the climax sweeps it once: %s" % [seed_value,desire,piles_of(g,card.uid)])
+ t.check(outcomes.has(0) and outcomes.has(5),"PLAY CLIMAX play_climax_piles failed cast sample covers both the swept and the kept hand: %s" % [outcomes.keys()])
 
 static func run(t) -> void:
  capture_evasion(t)

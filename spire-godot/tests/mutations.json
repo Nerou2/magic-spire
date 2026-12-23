@@ -1552,6 +1552,12 @@
       "find": "const UPDATE_REDIRECT_PATTERN=\"[\\\"']Loca\"+\"tion[\\\"']|(?i:",
       "replace": "const UPDATE_REDIRECT_PATTERN=\"[\\\"']Loca\"+\"tionX[\\\"']|(?i:",
       "suite": "architecture"
+    },
+    "play_climax_piles": {
+      "file": "core/card_effects.gd",
+      "find": "{\"uids\":[p.uid]+(",
+      "replace": "{\"uids\":[]+(",
+      "suite": "rope_master"
     }
   }
 }

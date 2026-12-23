@@ -1346,9 +1346,29 @@ static func cancel_chain(g) -> void:
  settle_played_card(g)
  consume_action_buffs(g,ids)
 
+# A climax sweep during the triggers that settle before the played card leaves
+# the hand passes over the card and its hand cost; see release_held. The
+# registration is object metadata, never part of state or a save.
+const PLAY_HELD_META="play_held"
+
+static func play_held(g) -> Dictionary:
+ return g.get_meta(PLAY_HELD_META,{})
+
+# A successful play moves the held cards itself. A failed play leaves them in
+# hand, so if a sweep passed them over they now follow the ordinary hand rule.
+static func release_held(g, failed: bool) -> void:
+ var held=play_held(g)
+ g.remove_meta(PLAY_HELD_META)
+ if not failed or not held.get("swept",false): return
+ var rest=g.state.hand.filter(func(c):return c.uid not in held.uids)
+ g.state.hand=g.state.hand.filter(func(c):return c.uid in held.uids)
+ g._discard_end()
+ g.state.hand=rest+g.state.hand
+
 static func play(g, c: Dictionary) -> void:
  var p=c.payload
  var card=g._card(p.uid)
+ g.set_meta(PLAY_HELD_META,{"uids":[p.uid]+([p.hand_uid] if Rules.SPECS[p.type].get("exhaust_hand",false) else []),"swept":false})
  if g.state.phase=="battle" and g.BindingBoxPlus.CURSE in g.state.card_buffs and not p.get("replay",false) and "magic" in Rules.type_tags(p.type,p.free):
   g._gain_temporary_card(g.BindingBoxPlus.DISRUPT,true)
   g._emit("event","法术诅咒：一张「扰乱」混入抽牌堆。",{"spell_curse_card":p.uid})
@@ -1359,7 +1379,9 @@ static func play(g, c: Dictionary) -> void:
  g.RopeArt.played(g,p,success)
  consume_first_magic(g,p)
  if g.Character.Expansion.skill_discount(g,p.type,p.free)>0: consume_buff(g,"witch_circle_skills")
- if not success: return
+ if not success:
+  release_held(g,true)
+  return
  if "magic" in Rules.type_tags(p.type,p.free):
   for id in g.state.card_buffs:
    if Rules.BUFFS[id].has("recharge_on_magic"):
@@ -1375,6 +1397,7 @@ static func play(g, c: Dictionary) -> void:
   g._emit("event","「%s」消耗了「%s」。" % [g.B.CARD_NAMES[p.type],g.B.CARD_NAMES[chosen.type]],{"card_cost":{"uid":p.uid,"exhausted_uid":chosen.uid}})
  var replay=g.Replay.take(g,"card",p.type,p.free)+g.Enchantments.replay_count(g,card,p.free)
  g.Enchantments.begin_play(card,p)
+ release_held(g,false)
  g.state.hand.erase(card);card.retain_until=-1
  if Rules.power_face(Rules.SPECS[card.type],Rules.SPECS[card.type].get("self_faces",{}).get("free" if p.free else "bound",{})):
   card.power_face="free" if p.free else "bound"
