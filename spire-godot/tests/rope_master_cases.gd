@@ -446,6 +446,90 @@ static func capture_evasion(t) -> void:
  g._enemy_operation(boss,{"kind":"art_domain"})
  t.check(g.state.evasion==2 and g.state.witch_charges.hand==0 and boss.rope_art.total==4,"CAPTURE EVASION witch hand preparation can intercept one initial rope independently")
 
+static func piles_of(g, uid: String) -> Array:
+ var found=[]
+ for zone in ["hand","draw","discard","exhaust","play","powers"]:
+  for card in g.state[zone]:
+   if card.uid==uid: found.append(zone)
+ return found
+
+# Real opening turns: the assistant is summoned and the domain makes the
+# desire enchantment active. Three hand cards leave room for the card under test.
+static func climax_encounter(t, seed_value: int=42):
+ var g=encounter(seed_value)
+ turn(t,g);turn(t,g)
+ while g.state.hand.size()>3: g.state.draw.append(g.state.hand.pop_back())
+ return g
+
+# A climax reached by a card's own pre-move triggers (desire rope, assistant)
+# discards the hand while that card is still in it. The card
+# and any hand card paid as its cost must still settle into exactly one pile,
+# and the action must commit instead of rolling back on the duplicate.
+static func play_climax_piles(t) -> void:
+ var cases=[
+  {"name":"desire skill","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":true},
+  {"name":"desire exhaust","card":"panic","desire":5,"gap":1.0,"pile":"exhaust","climax":true},
+  {"name":"desire power","card":"finesse","desire":5,"gap":1.0,"pile":"powers","climax":true},
+  {"name":"below limit","card":"mana_arm","desire":5,"gap":6.0,"pile":"discard","climax":false},
+  {"name":"exactly at limit","card":"mana_arm","desire":5,"gap":5.0,"pile":"discard","climax":true},
+  {"name":"repeated climax","card":"mana_arm","desire":400,"gap":1.0,"pile":"discard","climax":true},
+  {"name":"kept hand","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":true,"relic":"binding_pyramid","bystander":"hand"},
+  {"name":"climax continue","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":false,"relic":"lewd_silk_bodysuit","bystander":"hand"},
+  {"name":"deferred relic climax","card":"mana_surge","desire":0,"gap":1.0,"pile":"exhaust","climax":true,"relic":"lewd_silk_gloves","sure":true},
+  {"name":"assistant","card":"strain","desire":0,"gap":1.0,"pile":"discard","climax":true,"helper":true},
+  {"name":"hand cost","card":"breath_control","desire":5,"gap":1.0,"pile":"discard","climax":true,"cost":true},
+ ]
+ for row in cases:
+  var g=climax_encounter(t)
+  var boss=g.RopeArt.master(g)
+  boss.rope_art.desire=row.desire
+  g.RopeArt.assistant(g).rope_helper.respect=row.get("helper",false)
+  if row.has("relic"): g.state.relics.append(row.relic)
+  g.state.sure_cast=row.get("sure",false)
+  g.state.energy=10;g.state.mana=g.state.mana_max
+  g.add_fixture("wrist",70,100)
+  var card=t.grant_fixture_card(g,row.card)
+  var others=g.state.hand.filter(func(c):return c.uid!=card.uid and c.type!=row.card)
+  var bystander=others[0]
+  var extra={"uid":card.uid}
+  if row.get("cost",false): extra.hand_uid=others[1].uid
+  var chosen=t.find_action(g,"card",extra,true)
+  # The assistant only reacts to a card aimed at worn equipment.
+  for c in g.command_facts():
+   if row.get("helper",false) and c.valid and c.payload.kind=="card" and c.payload.get("uid","")==card.uid and c.payload.get("target","")!="": chosen=c;break
+  g.state.pressure=g.Pressure.maximum(g)-row.gap
+  var result=g.dispatch(g.command(chosen.payload,g.state.version),g.state.version) if chosen.valid else {"ok":false,"error":"no candidate "+str(t.find_action(g,"card",extra).get("reason",""))}
+  var domain="PLAY CLIMAX %s (%s):" % [row.name,row.card]
+  # Red before the fix: the swept card is also settled, validate rejects the duplicate and the action rolls back.
+  t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
+  t.check(piles_of(g,card.uid)==[row.pile],domain+" the played card lands once in %s: %s" % [row.pile,piles_of(g,card.uid)])
+  if row.has("climax"): t.check(bool(g.state.overloaded)==row.climax,domain+" climax ends the turn only where expected: overloaded=%s" % g.state.overloaded)
+  t.check(piles_of(g,bystander.uid)==[row.get("bystander","discard" if g.state.overloaded else "hand")],domain+" the rest of the hand follows the climax rule: %s" % [piles_of(g,bystander.uid)])
+  # Red if the swept card first emits a discard motion before its play motion.
+  t.check(not result.get("card_feedback",[]).any(func(m):return m.uid==card.uid and m.kind=="discard"),domain+" the played card emits no discard motion")
+  if row.get("cost",false):
+   var cost_uid=chosen.payload.get("hand_uid","")
+   t.check(cost_uid!="" and piles_of(g,cost_uid)==["exhaust"],domain+" the hand card paid as cost is exhausted once: %s" % [piles_of(g,cost_uid)])
+ # Nearest counterexample: a failed cast keeps the card in hand, and only a
+ # climax during that failed play sweeps it with the hand, once.
+ var outcomes={}
+ for seed_value in range(16):
+  for desire in [0,5]:
+   var g=climax_encounter(t,seed_value)
+   g.RopeArt.master(g).rope_art.desire=desire
+   g.RopeArt.assistant(g).rope_helper.respect=false
+   g.state.energy=10;g.state.mana=g.state.mana_max
+   var e=g.add_fixture("wrist",9)
+   var card=t.grant_fixture_card(g,"ease")
+   var chosen=t.find_action(g,"card",{"uid":card.uid,"target":e.id},true)
+   g.state.pressure=g.Pressure.maximum(g)-1.0
+   var result=g.dispatch(g.command(chosen.payload,g.state.version),g.state.version)
+   if not result.ok or not result.spell_failed: continue
+   outcomes[desire]=true
+   var expected=["discard"] if desire>0 else ["hand"]
+   t.check(piles_of(g,card.uid)==expected and bool(g.state.overloaded)==(desire>0),"PLAY CLIMAX failed cast (seed %d desire %d): card stays in hand unless the climax sweeps it once: %s" % [seed_value,desire,piles_of(g,card.uid)])
+ t.check(outcomes.has(0) and outcomes.has(5),"PLAY CLIMAX failed cast sample covers both the swept and the kept hand: %s" % [outcomes.keys()])
+
 static func run(t) -> void:
  capture_evasion(t)
  var g=encounter()
@@ -512,3 +596,4 @@ static func run(t) -> void:
  hogtie_action_overrides(t)
  hogtie_recovery(t)
  reported_turn_sequence(t)
+ play_climax_piles(t)
