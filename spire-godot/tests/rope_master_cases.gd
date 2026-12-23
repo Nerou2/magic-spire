@@ -541,6 +541,40 @@ static func play_climax_piles(t) -> void:
   if row.get("cost",false):
    var cost_uid=chosen.payload.get("hand_uid","")
    t.check(cost_uid!="" and piles_of(g,cost_uid)==["exhaust"],domain+" the hand card paid as cost is exhausted once: %s" % [piles_of(g,cost_uid)])
+ # A climax during a later segment: the second slip lowers the strap, the slip
+ # ring draws the provoke status at once and its pressure climaxes inside the
+ # segment, after the chain was already cancelled. Nearest counterexample: the
+ # same segment drawing an ordinary card finishes the chain as usual.
+ for provoke in [true,false]:
+  var g=climax_encounter(t)
+  var boss=g.RopeArt.master(g)
+  boss.rope_art.desire=0;boss.rope_art.submission=0;boss.rope_art.drunk=0
+  g.RopeArt.assistant(g).rope_helper.respect=false
+  g.state.relics.append("silk_ring")
+  g.state.energy=10;g.state.mana=g.state.mana_max
+  var fixture=g.add_fixture("wrist",50,100)
+  var card=t.grant_fixture_card(g,"breath_control")
+  var others=g.state.hand.filter(func(c):return c.uid!=card.uid and c.type!="breath_control")
+  if provoke:
+   var status=g._gain_temporary_card(g.Detective.STATUS,true)
+   g.state.draw.erase(status);g.state.draw.append(status)
+  var domain="PLAY CLIMAX play_climax_piles later segment %s (breath_control):" % ("climax" if provoke else "below limit")
+  var first=t.find_action(g,"card",{"uid":card.uid,"hand_uid":others[1].uid,"target":fixture.id,"free":false},true)
+  var opened=g.dispatch(g.command(first.payload,g.state.version),g.state.version) if first.valid else {"ok":false}
+  t.check(opened.ok and not g.state.card_chain.is_empty() and g.equipment_tier(fixture)==2,domain+" the first segment keeps the strap at tier 2 and leaves the chain open: chain=%s" % [g.state.card_chain])
+  g.state.pressure=g.Pressure.maximum(g)-5.0
+  var next=t.find_action(g,"chain",{"target":fixture.id},true)
+  var logged=g.state.logs.size();var errors=t.engine_errors.count()
+  var result=g.dispatch(g.command(next.payload,g.state.version),g.state.version) if next.valid else {"ok":false,"error":"no chain candidate"}
+  var logs=g.state.logs.slice(logged) if result.ok else []
+  # Red before the fix: the segment keeps writing the cancelled chain and raises an engine error.
+  t.check(t.engine_errors.count()==errors,domain+" the segment raises no engine error: %d" % (t.engine_errors.count()-errors))
+  t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
+  t.check(g.state.card_chain.is_empty(),domain+" the chain ends: chain=%s" % [g.state.card_chain])
+  t.check(bool(g.state.overloaded)==provoke,domain+" climax only where expected: overloaded=%s" % g.state.overloaded)
+  t.check(piles_of(g,card.uid)==["discard"],domain+" the played card lands once in discard: %s" % [piles_of(g,card.uid)])
+  t.check(logs.filter(func(l):return l.text=="高潮打断了剩余卡牌效果。").size()==(1 if provoke else 0),domain+" the climax interrupt event is emitted once only on climax")
+  t.check(logs.filter(func(l):return l.text.begins_with("「%s」处理" % g.B.CARD_NAMES.breath_control)).size()==1,domain+" the segment resolves exactly once")
  # Nearest counterexample: a failed cast keeps the card in hand, and only a
  # climax during that failed play sweeps it with the hand, once.
  var outcomes={}
