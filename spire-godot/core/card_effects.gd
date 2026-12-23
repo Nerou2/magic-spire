@@ -1346,9 +1346,56 @@ static func cancel_chain(g) -> void:
  settle_played_card(g)
  consume_action_buffs(g,ids)
 
+# The only path by which a climax cancels the unfinished rest of a chain card
+# and reports it. No-op without an open chain, so the event fires at most once
+# per chain wherever the climax lands.
+static func interrupt_chain(g) -> void:
+ if g.state.card_chain.is_empty(): return
+ cancel_chain(g)
+ g._emit("event","高潮打断了剩余卡牌效果。")
+
+# Held cards: the card being played and the hand card it exhausts as cost.
+# Invariant: held from the start of play until its success or failure exit,
+# and a climax sweep (game.gd::_discard_end) passes over them so each card
+# settles into exactly one pile. Lives in object metadata, not state, because
+# it never outlives one dispatch and must not reach a save or validate.
+# hold_play writes, play_held reads, release_held clears; nothing else does.
+const PLAY_HELD_META="play_held"
+
+static func hold_play(g, p: Dictionary) -> void:
+ g.set_meta(PLAY_HELD_META,{"uids":[p.uid]+([p.hand_uid] if Rules.SPECS[p.type].get("exhaust_hand",false) else []),"swept":false})
+
+static func play_held(g) -> Dictionary:
+ return g.get_meta(PLAY_HELD_META,{})
+
+# Success exit: play itself moves the held cards afterwards. Failure exit: they
+# stay in hand, so if a sweep passed them over they now get the hand rule once.
+static func release_held(g, failed: bool) -> void:
+ var held=play_held(g)
+ g.remove_meta(PLAY_HELD_META)
+ if not failed or not held.get("swept",false): return
+ var rest=g.state.hand.filter(func(c):return c.uid not in held.uids)
+ g.state.hand=g.state.hand.filter(func(c):return c.uid in held.uids)
+ g._discard_end()
+ g.state.hand=rest+g.state.hand
+
+# A climax inside the play itself (pre-move triggers or the first segment) fires
+# before the chain is registered, so the interruption runs once the body
+# returns, on every exit. Invariant: overloaded is false when a play starts.
+# core/game.gd::_phase_branch routes an overloaded combat phase to
+# overload_climax, which offers no card play. Hogtie recovery is branched
+# before that gate: core/rope_master.gd::recovery_hand clears the flag and no
+# pressure source runs there, so a new recovery pressure source must keep this
+# invariant. Hence overloaded here means this play climaxed; climax_continue
+# keeps it false.
 static func play(g, c: Dictionary) -> void:
+ _play_card(g,c)
+ if g.state.overloaded: interrupt_chain(g)
+
+static func _play_card(g, c: Dictionary) -> void:
  var p=c.payload
  var card=g._card(p.uid)
+ hold_play(g,p)
  if g.state.phase=="battle" and g.BindingBoxPlus.CURSE in g.state.card_buffs and not p.get("replay",false) and "magic" in Rules.type_tags(p.type,p.free):
   g._gain_temporary_card(g.BindingBoxPlus.DISRUPT,true)
   g._emit("event","法术诅咒：一张「扰乱」混入抽牌堆。",{"spell_curse_card":p.uid})
@@ -1359,7 +1406,9 @@ static func play(g, c: Dictionary) -> void:
  g.RopeArt.played(g,p,success)
  consume_first_magic(g,p)
  if g.Character.Expansion.skill_discount(g,p.type,p.free)>0: consume_buff(g,"witch_circle_skills")
- if not success: return
+ if not success:
+  release_held(g,true)
+  return
  if "magic" in Rules.type_tags(p.type,p.free):
   for id in g.state.card_buffs:
    if Rules.BUFFS[id].has("recharge_on_magic"):
@@ -1375,6 +1424,7 @@ static func play(g, c: Dictionary) -> void:
   g._emit("event","「%s」消耗了「%s」。" % [g.B.CARD_NAMES[p.type],g.B.CARD_NAMES[chosen.type]],{"card_cost":{"uid":p.uid,"exhausted_uid":chosen.uid}})
  var replay=g.Replay.take(g,"card",p.type,p.free)+g.Enchantments.replay_count(g,card,p.free)
  g.Enchantments.begin_play(card,p)
+ release_held(g,false)
  g.state.hand.erase(card);card.retain_until=-1
  if Rules.power_face(Rules.SPECS[card.type],Rules.SPECS[card.type].get("self_faces",{}).get("free" if p.free else "bound",{})):
   card.power_face="free" if p.free else "bound"
@@ -1844,6 +1894,9 @@ static func continue_card(g, p: Dictionary) -> void:
  var bonus_hit=bonus_damage_segment(g,p.type)
  if not bonus_hit and g.state.card_chain.has("replay_targets"): g.state.card_chain.replay_targets.append(g.Replay.target(p))
  var used=hit(g,p,bonus_hit)
+ # A climax inside the segment cancelled the chain and settled the card;
+ # nothing is left to count or finish.
+ if g.state.card_chain.is_empty(): return
  if used!="":
   if not g.state.card_chain.has("tools_used"): g.state.card_chain.tools_used=[]
   g.state.card_chain.tools_used.append(used)

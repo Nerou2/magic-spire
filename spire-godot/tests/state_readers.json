@@ -116,11 +116,11 @@
     }
   },
   "generated_from": {
-    "cells": 1442,
+    "cells": 1444,
     "fields": 123,
     "files": 155,
-    "inputs_sha256": "c8d299356c8b63be85e831f9735c077dde0705a3a7c645bac8a7d0542f5e5ba8",
-    "sites": 2382,
+    "inputs_sha256": "dee31f6332e27ee833a8897a3dbcddb272b3c38774139ee7ecfdf3dbe3731615",
+    "sites": 2387,
     "ui_reads": 0,
     "whole_state": 67
   },
@@ -227,6 +227,15 @@
     "core/card_effects.gd::_free_magic": {
       "card_buffs": 1
     },
+    "core/card_effects.gd::_play_card": {
+      "card_buffs": 2,
+      "card_chain": 12,
+      "exhaust": 1,
+      "hand": 3,
+      "phase": 2,
+      "play": 1,
+      "powers": 1
+    },
     "core/card_effects.gd::_power_draw": {
       "hand": 3
     },
@@ -323,7 +332,7 @@
       "powers": 1
     },
     "core/card_effects.gd::continue_card": {
-      "card_chain": 9,
+      "card_chain": 10,
       "hand": 1
     },
     "core/card_effects.gd::damage_multiplier": {
@@ -408,6 +417,9 @@
       "card_chain": 6,
       "prison": 1
     },
+    "core/card_effects.gd::interrupt_chain": {
+      "card_chain": 1
+    },
     "core/card_effects.gd::normalize": {
       "card_chain": 3
     },
@@ -419,13 +431,7 @@
       "temporary_mana": 1
     },
     "core/card_effects.gd::play": {
-      "card_buffs": 2,
-      "card_chain": 12,
-      "exhaust": 1,
-      "hand": 3,
-      "phase": 2,
-      "play": 1,
-      "powers": 1
+      "overloaded": 1
     },
     "core/card_effects.gd::progress_text": {
       "card_buff_uses": 7,
@@ -452,6 +458,9 @@
     "core/card_effects.gd::record_play": {
       "mana": 1,
       "powers": 2
+    },
+    "core/card_effects.gd::release_held": {
+      "hand": 3
     },
     "core/card_effects.gd::remove_permanent": {
       "deck": 1
@@ -1770,7 +1779,6 @@
       "mana_max": 1
     },
     "core/pressure.gd::_apply_overloads": {
-      "card_chain": 1,
       "charge": 5,
       "chastity_climax_factor": 3,
       "cursed_plate_masochist_mode": 1,

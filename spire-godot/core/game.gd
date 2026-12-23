@@ -791,11 +791,16 @@ func _draw(amount: int, filter: Dictionary={}) -> void:
    Cards.drawn_status(self,card.type)
    if not RopeArt.struggle_only(self): Enchantments.drawn(self,card)
 
-func _discard_end(end_session: bool=false) -> void:
+# `held` is Cards.play_held during a play: its cards stay in hand with no
+# motion, and `held.swept` tells Cards.release_held the sweep passed them.
+func _discard_end(end_session: bool=false, held: Dictionary={}) -> void:
  state.ribbon_tick=-1
  var kept: Array = []
  for card in state.hand:
-  if B.CARD_TRAITS.get(card.type,{}).get("ethereal",false):
+  if card.uid in held.get("uids",[]):
+   held.swept=true
+   kept.append(card)
+  elif B.CARD_TRAITS.get(card.type,{}).get("ethereal",false):
    card.retain_until=-1
    state.exhaust.append(card)
    _card_motion("exhaust",card)

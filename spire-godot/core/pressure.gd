@@ -221,10 +221,8 @@ static func _apply_overloads(g, count: int, scripted: bool=false, preserve_press
   if not continue_turn:
    g.state.overloaded=true
    g.state.energy=0
-   if not g.state.card_chain.is_empty():
-    g.Cards.cancel_chain(g)
-    g._emit("event","高潮打断了剩余卡牌效果。")
-   g._discard_end()
+   g.Cards.interrupt_chain(g)
+   g._discard_end(false,g.Cards.play_held(g))
  var locks=g.state.special_equipment.filter(func(item):return g.SpecialEquipment.is_chastity(item) and item.durability>0)
  if half_pressure: g.state.pressure=maximum(g)*0.5
  elif not locks.is_empty():
