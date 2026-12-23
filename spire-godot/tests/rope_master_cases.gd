@@ -560,6 +560,12 @@ static func play_climax_piles(t) -> void:
 # through, replay, selection) and reports it once, whether it fires before the
 # chain is registered or during a later segment. Chain cards are not among the
 # play_climax_piles rows, so their piles are checked here.
+# peel deals 4 per segment: 46 -> 42 keeps tier 2, 42 -> 38 drops to tier 1 in
+# the second segment, so the slip ring draws there. The gap stays above the
+# play's own energy pressure.
+const PEEL_FIXTURE_DURABILITY=46.0
+const PEEL_PRESSURE_GAP=5.0
+
 static func play_climax_chain(t) -> void:
  var cases=[
   {"name":"multi hit kept target","card":"breath_control","desire":5,"gap":1.0,"pile":"discard","climax":true,"cost":true,"target":true,"free":false,"chain":false,"hits":1},
@@ -585,8 +591,11 @@ static func play_climax_chain(t) -> void:
  # A climax during a later segment: the second slip lowers the strap, the slip
  # ring draws the provoke status at once and its pressure climaxes inside the
  # segment, after the chain was already cancelled. Nearest counterexample: the
- # same segment drawing an ordinary card finishes the chain as usual.
- for provoke in [true,false]:
+ # same segment drawing an ordinary card finishes the chain as usual. The
+ # replay row pins that an interrupted replay card spends its enchantment once
+ # and leaves no replay behind.
+ for row in [{"provoke":true},{"provoke":false},{"provoke":true,"enchant":"replay"}]:
+  var provoke=row.provoke
   var g=climax_encounter(t)
   var boss=g.RopeArt.master(g)
   boss.rope_art.desire=0;boss.rope_art.submission=0;boss.rope_art.drunk=0
@@ -595,14 +604,18 @@ static func play_climax_chain(t) -> void:
   g.state.energy=10;g.state.mana=g.state.mana_max
   var fixture=g.add_fixture("wrist",50,100)
   var card=t.grant_fixture_card(g,"breath_control")
+  if row.has("enchant"):
+   for c in g.state.deck+[card]:
+    if c.uid==card.uid: c.enchantment=row.enchant
   var others=g.state.hand.filter(func(c):return c.uid!=card.uid and c.type!="breath_control")
   if provoke:
    var status=g._gain_temporary_card(g.Detective.STATUS,true)
    g.state.draw.erase(status);g.state.draw.append(status)
-  var domain="PLAY CLIMAX play_climax_chain later segment %s (breath_control):" % ("climax" if provoke else "below limit")
+  var domain="PLAY CLIMAX play_climax_chain later segment %s%s (breath_control):" % ["climax" if provoke else "below limit"," replay" if row.has("enchant") else ""]
   var first=t.find_action(g,"card",{"uid":card.uid,"hand_uid":others[1].uid,"target":fixture.id,"free":false},true)
   var opened=g.dispatch(g.command(first.payload,g.state.version),g.state.version) if first.valid else {"ok":false}
   t.check(opened.ok and not g.state.card_chain.is_empty() and g.equipment_tier(fixture)==2,domain+" the first segment keeps the strap at tier 2 and leaves the chain open: chain=%s" % [g.state.card_chain])
+  if row.has("enchant"): t.check(g.state.card_chain.has("replay_targets"),domain+" the open chain carries the pending replay: chain=%s" % [g.state.card_chain])
   g.state.pressure=g.Pressure.maximum(g)-5.0
   var next=t.find_action(g,"chain",{"target":fixture.id},true)
   var logged=g.state.logs.size();var errors=t.engine_errors.count()
@@ -616,6 +629,38 @@ static func play_climax_chain(t) -> void:
   t.check(piles_of(g,card.uid)==["discard"],domain+" the played card lands once in discard: %s" % [piles_of(g,card.uid)])
   t.check(logs.filter(func(l):return l.text=="高潮打断了剩余卡牌效果。").size()==(1 if provoke else 0),domain+" the climax interrupt event is emitted once only on climax")
   t.check(logs.filter(func(l):return l.text.begins_with("「%s」处理" % g.B.CARD_NAMES.breath_control)).size()==1,domain+" the segment resolves exactly once")
+  if row.has("enchant"):
+   t.check(int(g.Cards.instance(g,card.uid).get("enchant_used",0))==1 and g.Enchantments.replay_count(g,g.Cards.instance(g,card.uid),false)==0,domain+" the replay enchantment is spent once and no replay is left for a later card: %s" % [g.Cards.instance(g,card.uid)])
+ # A follow-through card continues its later segments inside the same
+ # dispatch (Cards.normalize). A climax in its second segment must stop that
+ # loop at once; nearest counterexample: without the climax all three segments
+ # resolve.
+ for provoke in [true,false]:
+  var g=climax_encounter(t)
+  var boss=g.RopeArt.master(g)
+  boss.rope_art.desire=0;boss.rope_art.submission=0;boss.rope_art.drunk=0
+  g.RopeArt.assistant(g).rope_helper.respect=false
+  g.state.relics.append("silk_ring")
+  g.state.energy=10;g.state.mana=g.state.mana_max
+  var fixture=g.add_fixture("wrist",PEEL_FIXTURE_DURABILITY,100)
+  var card=t.grant_fixture_card(g,"peel")
+  if provoke:
+   var status=g._gain_temporary_card(g.Detective.STATUS,true)
+   g.state.draw.erase(status);g.state.draw.append(status)
+  var domain="PLAY CLIMAX play_climax_chain follow-through segment %s (peel):" % ("climax" if provoke else "below limit")
+  var chosen=t.find_action(g,"card",{"uid":card.uid,"target":fixture.id,"free":false},true)
+  g.state.pressure=g.Pressure.maximum(g)-PEEL_PRESSURE_GAP
+  var logged=g.state.logs.size();var errors=t.engine_errors.count()
+  var result=g.dispatch(g.command(chosen.payload,g.state.version),g.state.version) if chosen.valid else {"ok":false,"error":"no card candidate"}
+  var logs=g.state.logs.slice(logged) if result.ok else []
+  var hits=logs.filter(func(l):return l.text.begins_with("「%s」处理" % g.B.CARD_NAMES.peel)).size()
+  t.check(t.engine_errors.count()==errors,domain+" the play raises no engine error: %d" % (t.engine_errors.count()-errors))
+  t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
+  t.check(g.state.card_chain.is_empty(),domain+" the chain ends: chain=%s" % [g.state.card_chain])
+  t.check(bool(g.state.overloaded)==provoke,domain+" climax only where expected: overloaded=%s" % g.state.overloaded)
+  t.check(hits==(2 if provoke else 3),domain+" segments stop right after the climaxing one: %d" % hits)
+  t.check(piles_of(g,card.uid)==["discard"],domain+" the played card lands once in discard: %s" % [piles_of(g,card.uid)])
+  t.check(logs.filter(func(l):return l.text=="高潮打断了剩余卡牌效果。").size()==(1 if provoke else 0),domain+" the climax interrupt event is emitted once only on climax")
 
 static func run(t) -> void:
  capture_evasion(t)
