@@ -1558,6 +1558,12 @@
       "find": "{\"uids\":[p.uid]+(",
       "replace": "{\"uids\":[]+(",
       "suite": "rope_master"
+    },
+    "play_climax_chain": {
+      "file": "core/card_effects.gd",
+      "find": "if g.state.overloaded: interrupt_chain(g)",
+      "replace": "if false: interrupt_chain(g)",
+      "suite": "rope_master"
     }
   }
 }

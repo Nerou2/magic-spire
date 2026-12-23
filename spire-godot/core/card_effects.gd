@@ -1346,9 +1346,9 @@ static func cancel_chain(g) -> void:
  settle_played_card(g)
  consume_action_buffs(g,ids)
 
-# The one climax interruption of a chain card: cancels the unfinished rest and
-# reports it once. Shared by a climax during a later segment (_apply_overloads)
-# and one that fired inside play before the chain existed (play).
+# The only path by which a climax cancels the unfinished rest of a chain card
+# and reports it. No-op without an open chain, so the event fires at most once
+# per chain wherever the climax lands.
 static func interrupt_chain(g) -> void:
  if g.state.card_chain.is_empty(): return
  cancel_chain(g)
@@ -1379,10 +1379,11 @@ static func release_held(g, failed: bool) -> void:
  g._discard_end()
  g.state.hand=rest+g.state.hand
 
-# A climax can fire inside play (pre-move triggers or the first segment) before
-# the chain is registered, so _apply_overloads had nothing to cancel then.
-# Invariant: overloaded is false when a play starts (validate), so overloaded
-# here means this play climaxed; with climax_continue it stays false.
+# A climax inside the play itself (pre-move triggers or the first segment) fires
+# before the chain is registered, so the interruption runs once the body
+# returns, on every exit. Invariant: overloaded is false when a play starts
+# (validate), so overloaded here means this play climaxed; climax_continue
+# keeps it false.
 static func play(g, c: Dictionary) -> void:
  _play_card(g,c)
  if g.state.overloaded: interrupt_chain(g)
@@ -1889,8 +1890,8 @@ static func continue_card(g, p: Dictionary) -> void:
  var bonus_hit=bonus_damage_segment(g,p.type)
  if not bonus_hit and g.state.card_chain.has("replay_targets"): g.state.card_chain.replay_targets.append(g.Replay.target(p))
  var used=hit(g,p,bonus_hit)
- # A climax inside the segment already cancelled the chain and settled the card
- # through interrupt_chain; there is nothing left to count or finish.
+ # A climax inside the segment cancelled the chain and settled the card;
+ # nothing is left to count or finish.
  if g.state.card_chain.is_empty(): return
  if used!="":
   if not g.state.card_chain.has("tools_used"): g.state.card_chain.tools_used=[]

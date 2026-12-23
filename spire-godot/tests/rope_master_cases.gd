@@ -461,6 +461,57 @@ static func climax_encounter(t, seed_value: int=42):
  while g.state.hand.size()>3: g.state.draw.append(g.state.hand.pop_back())
  return g
 
+# One played card under a pre-move climax: the shared setup and dispatch of
+# play_climax_piles and play_climax_chain. Row keys: card, desire, gap
+# (pressure below the limit), relic, sure, helper, enchant, cost, target, free,
+# bystander_card.
+static func play_climax_row(t, row: Dictionary) -> Dictionary:
+ var g=climax_encounter(t)
+ var boss=g.RopeArt.master(g)
+ boss.rope_art.desire=row.desire
+ g.RopeArt.assistant(g).rope_helper.respect=row.get("helper",false)
+ if row.has("relic"): g.state.relics.append(row.relic)
+ g.state.sure_cast=row.get("sure",false)
+ g.state.energy=10;g.state.mana=g.state.mana_max
+ var fixture=g.add_fixture("wrist",70,100)
+ var card=t.grant_fixture_card(g,row.card)
+ # A replay enchantment is a deck property, so the deck copy carries it too.
+ if row.has("enchant"):
+  for c in g.state.deck+[card]:
+   if c.uid==card.uid: c.enchantment=row.enchant
+ var others=g.state.hand.filter(func(c):return c.uid!=card.uid and c.type!=row.card)
+ var bystander=t.grant_fixture_card(g,row.bystander_card) if row.has("bystander_card") else others[0]
+ var extra={"uid":card.uid}
+ if row.get("cost",false): extra.hand_uid=others[1].uid
+ if row.get("target",false): extra.target=fixture.id
+ if row.has("free"): extra.free=row.free
+ var chosen=t.find_action(g,"card",extra,true)
+ # The assistant only reacts to a card aimed at worn equipment.
+ for c in g.command_facts():
+  if row.get("helper",false) and c.valid and c.payload.kind=="card" and c.payload.get("uid","")==card.uid and c.payload.get("target","")!="": chosen=c;break
+ g.state.pressure=g.Pressure.maximum(g)-row.gap
+ var logged=g.state.logs.size()
+ var result=g.dispatch(g.command(chosen.payload,g.state.version),g.state.version) if chosen.valid else {"ok":false,"error":"no candidate "+str(t.find_action(g,"card",extra).get("reason",""))}
+ return {"g":g,"card":card,"bystander":bystander,"chosen":chosen,"result":result,"logs":g.state.logs.slice(logged) if result.ok else []}
+
+# Where the played card, its hand cost and the rest of the hand settle after a
+# play_climax_row. Row keys: pile, climax, enchant, cost, bystander.
+static func check_play_piles(t, played: Dictionary, row: Dictionary, domain: String) -> void:
+ var g=played.g;var card=played.card;var result=played.result
+ # Red before the fix: the swept card is also settled, validate rejects the duplicate and the action rolls back.
+ t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
+ # Red if an exit leaves the hold behind: a later climax outside any play would skip that card.
+ t.check(not g.has_meta(g.Cards.PLAY_HELD_META),domain+" the hold is released after the play")
+ if row.has("enchant"): t.check(int(g.Cards.instance(g,card.uid).get("enchant_used",0))==1,domain+" the enchantment replay was spent")
+ t.check(piles_of(g,card.uid)==[row.pile],domain+" the played card lands once in %s: %s" % [row.pile,piles_of(g,card.uid)])
+ t.check(bool(g.state.overloaded)==row.climax,domain+" climax ends the turn only where expected: overloaded=%s" % g.state.overloaded)
+ t.check(piles_of(g,played.bystander.uid)==[row.get("bystander","discard" if g.state.overloaded else "hand")],domain+" the rest of the hand follows the climax rule: %s" % [piles_of(g,played.bystander.uid)])
+ # Red if the swept card first emits a discard motion before its play motion.
+ t.check(not result.get("card_feedback",[]).any(func(m):return m.uid==card.uid and m.kind=="discard"),domain+" the played card emits no discard motion")
+ if row.get("cost",false):
+  var cost_uid=played.chosen.payload.get("hand_uid","")
+  t.check(cost_uid!="" and piles_of(g,cost_uid)==["exhaust"],domain+" the hand card paid as cost is exhausted once: %s" % [piles_of(g,cost_uid)])
+
 # A climax reached by a card's own pre-move triggers (desire rope, assistant)
 # discards the hand while that card is still in it. The card
 # and any hand card paid as its cost must still settle into exactly one pile,
@@ -481,100 +532,9 @@ static func play_climax_piles(t) -> void:
   {"name":"replay","card":"strain","desire":5,"gap":1.0,"pile":"discard","climax":true,"enchant":"replay"},
   {"name":"ethereal hand","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":true,"bystander_card":"hannya_swallow","bystander":"exhaust"},
   {"name":"retained hand","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":true,"bystander_card":"kip_up","bystander":"hand"},
-  # Chain cards: a climax before the chain is registered must cancel the rest of
-  # the chain through the same path as a climax during a later segment.
-  {"name":"multi hit kept target","card":"breath_control","desire":5,"gap":1.0,"pile":"discard","climax":true,"cost":true,"target":true,"free":false,"chain":false,"hits":1},
-  {"name":"follow through","card":"repeated_strain","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"free":false,"chain":false,"hits":1},
-  {"name":"select exhaust","card":"forced_climax","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"sure":true,"chain":false,"hits":0},
-  {"name":"select to hand","card":"forethought","desire":5,"gap":1.0,"pile":"discard","climax":true,"free":false,"chain":false,"hits":0},
-  {"name":"replay multi hit","card":"repeated_strain","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"free":false,"enchant":"replay","chain":false,"hits":1},
-  {"name":"chain below limit","card":"breath_control","desire":5,"gap":20.0,"pile":"play","climax":false,"cost":true,"target":true,"free":false,"chain":true,"hits":1},
-  {"name":"chain climax continue","card":"breath_control","desire":5,"gap":1.0,"pile":"play","climax":false,"cost":true,"target":true,"free":false,"relic":"lewd_silk_bodysuit","bystander":"hand","chain":true,"hits":1},
-  {"name":"follow through below limit","card":"repeated_strain","desire":5,"gap":20.0,"pile":"exhaust","climax":false,"free":false,"chain":false,"hits":5},
  ]
  for row in cases:
-  var g=climax_encounter(t)
-  var boss=g.RopeArt.master(g)
-  boss.rope_art.desire=row.desire
-  g.RopeArt.assistant(g).rope_helper.respect=row.get("helper",false)
-  if row.has("relic"): g.state.relics.append(row.relic)
-  g.state.sure_cast=row.get("sure",false)
-  g.state.energy=10;g.state.mana=g.state.mana_max
-  var fixture=g.add_fixture("wrist",70,100)
-  var card=t.grant_fixture_card(g,row.card)
-  # A replay enchantment is a deck property, so the deck copy carries it too.
-  if row.has("enchant"):
-   for c in g.state.deck+[card]:
-    if c.uid==card.uid: c.enchantment=row.enchant
-  var others=g.state.hand.filter(func(c):return c.uid!=card.uid and c.type!=row.card)
-  var bystander=t.grant_fixture_card(g,row.bystander_card) if row.has("bystander_card") else others[0]
-  var extra={"uid":card.uid}
-  if row.get("cost",false): extra.hand_uid=others[1].uid
-  if row.get("target",false): extra.target=fixture.id
-  if row.has("free"): extra.free=row.free
-  var chosen=t.find_action(g,"card",extra,true)
-  # The assistant only reacts to a card aimed at worn equipment.
-  for c in g.command_facts():
-   if row.get("helper",false) and c.valid and c.payload.kind=="card" and c.payload.get("uid","")==card.uid and c.payload.get("target","")!="": chosen=c;break
-  g.state.pressure=g.Pressure.maximum(g)-row.gap
-  var logged=g.state.logs.size()
-  var result=g.dispatch(g.command(chosen.payload,g.state.version),g.state.version) if chosen.valid else {"ok":false,"error":"no candidate "+str(t.find_action(g,"card",extra).get("reason",""))}
-  var domain="PLAY CLIMAX play_climax_piles %s (%s):" % [row.name,row.card]
-  if row.has("chain"):
-   var logs=g.state.logs.slice(logged) if result.ok else []
-   var hits=logs.filter(func(l):return l.text.begins_with("「%s」处理" % g.B.CARD_NAMES[row.card])).size()
-   var interrupts=logs.filter(func(l):return l.text=="高潮打断了剩余卡牌效果。").size()
-   # Red before the fix: the chain is registered after the climax and validate rolls the action back.
-   t.check(g.state.card_chain.is_empty()!=row.chain,domain+" the chain is cancelled only by the climax: chain=%s" % [g.state.card_chain])
-   t.check(hits==row.hits,domain+" the first segment resolves exactly %d time(s): %d" % [row.hits,hits])
-   t.check(interrupts==(1 if row.climax else 0),domain+" the climax interrupt event is emitted once only when it cancels: %d" % interrupts)
-  # Red before the fix: the swept card is also settled, validate rejects the duplicate and the action rolls back.
-  t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
-  # Red if an exit leaves the hold behind: a later climax outside any play would skip that card.
-  t.check(not g.has_meta(g.Cards.PLAY_HELD_META),domain+" the hold is released after the play")
-  if row.has("enchant"): t.check(int(g.Cards.instance(g,card.uid).get("enchant_used",0))==1,domain+" the enchantment replay was spent")
-  t.check(piles_of(g,card.uid)==[row.pile],domain+" the played card lands once in %s: %s" % [row.pile,piles_of(g,card.uid)])
-  t.check(bool(g.state.overloaded)==row.climax,domain+" climax ends the turn only where expected: overloaded=%s" % g.state.overloaded)
-  t.check(piles_of(g,bystander.uid)==[row.get("bystander","discard" if g.state.overloaded else "hand")],domain+" the rest of the hand follows the climax rule: %s" % [piles_of(g,bystander.uid)])
-  # Red if the swept card first emits a discard motion before its play motion.
-  t.check(not result.get("card_feedback",[]).any(func(m):return m.uid==card.uid and m.kind=="discard"),domain+" the played card emits no discard motion")
-  if row.get("cost",false):
-   var cost_uid=chosen.payload.get("hand_uid","")
-   t.check(cost_uid!="" and piles_of(g,cost_uid)==["exhaust"],domain+" the hand card paid as cost is exhausted once: %s" % [piles_of(g,cost_uid)])
- # A climax during a later segment: the second slip lowers the strap, the slip
- # ring draws the provoke status at once and its pressure climaxes inside the
- # segment, after the chain was already cancelled. Nearest counterexample: the
- # same segment drawing an ordinary card finishes the chain as usual.
- for provoke in [true,false]:
-  var g=climax_encounter(t)
-  var boss=g.RopeArt.master(g)
-  boss.rope_art.desire=0;boss.rope_art.submission=0;boss.rope_art.drunk=0
-  g.RopeArt.assistant(g).rope_helper.respect=false
-  g.state.relics.append("silk_ring")
-  g.state.energy=10;g.state.mana=g.state.mana_max
-  var fixture=g.add_fixture("wrist",50,100)
-  var card=t.grant_fixture_card(g,"breath_control")
-  var others=g.state.hand.filter(func(c):return c.uid!=card.uid and c.type!="breath_control")
-  if provoke:
-   var status=g._gain_temporary_card(g.Detective.STATUS,true)
-   g.state.draw.erase(status);g.state.draw.append(status)
-  var domain="PLAY CLIMAX play_climax_piles later segment %s (breath_control):" % ("climax" if provoke else "below limit")
-  var first=t.find_action(g,"card",{"uid":card.uid,"hand_uid":others[1].uid,"target":fixture.id,"free":false},true)
-  var opened=g.dispatch(g.command(first.payload,g.state.version),g.state.version) if first.valid else {"ok":false}
-  t.check(opened.ok and not g.state.card_chain.is_empty() and g.equipment_tier(fixture)==2,domain+" the first segment keeps the strap at tier 2 and leaves the chain open: chain=%s" % [g.state.card_chain])
-  g.state.pressure=g.Pressure.maximum(g)-5.0
-  var next=t.find_action(g,"chain",{"target":fixture.id},true)
-  var logged=g.state.logs.size();var errors=t.engine_errors.count()
-  var result=g.dispatch(g.command(next.payload,g.state.version),g.state.version) if next.valid else {"ok":false,"error":"no chain candidate"}
-  var logs=g.state.logs.slice(logged) if result.ok else []
-  # Red before the fix: the segment keeps writing the cancelled chain and raises an engine error.
-  t.check(t.engine_errors.count()==errors,domain+" the segment raises no engine error: %d" % (t.engine_errors.count()-errors))
-  t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
-  t.check(g.state.card_chain.is_empty(),domain+" the chain ends: chain=%s" % [g.state.card_chain])
-  t.check(bool(g.state.overloaded)==provoke,domain+" climax only where expected: overloaded=%s" % g.state.overloaded)
-  t.check(piles_of(g,card.uid)==["discard"],domain+" the played card lands once in discard: %s" % [piles_of(g,card.uid)])
-  t.check(logs.filter(func(l):return l.text=="高潮打断了剩余卡牌效果。").size()==(1 if provoke else 0),domain+" the climax interrupt event is emitted once only on climax")
-  t.check(logs.filter(func(l):return l.text.begins_with("「%s」处理" % g.B.CARD_NAMES.breath_control)).size()==1,domain+" the segment resolves exactly once")
+  check_play_piles(t,play_climax_row(t,row),row,"PLAY CLIMAX play_climax_piles %s (%s):" % [row.name,row.card])
  # Nearest counterexample: a failed cast keeps the card in hand, and only a
  # climax during that failed play sweeps it with the hand, once.
  var outcomes={}
@@ -595,6 +555,67 @@ static func play_climax_piles(t) -> void:
    var expected=["discard"] if desire>0 else ["hand"]
    t.check(piles_of(g,card.uid)==expected and bool(g.state.overloaded)==(desire>0),"PLAY CLIMAX play_climax_piles failed cast (seed %d desire %d): card stays in hand unless the climax sweeps it once: %s" % [seed_value,desire,piles_of(g,card.uid)])
  t.check(outcomes.has(0) and outcomes.has(5),"PLAY CLIMAX play_climax_piles failed cast sample covers both the swept and the kept hand: %s" % [outcomes.keys()])
+
+# A climax cancels the unfinished rest of a chain card (multi hit, follow
+# through, replay, selection) and reports it once, whether it fires before the
+# chain is registered or during a later segment. Chain cards are not among the
+# play_climax_piles rows, so their piles are checked here.
+static func play_climax_chain(t) -> void:
+ var cases=[
+  {"name":"multi hit kept target","card":"breath_control","desire":5,"gap":1.0,"pile":"discard","climax":true,"cost":true,"target":true,"free":false,"chain":false,"hits":1},
+  {"name":"follow through","card":"repeated_strain","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"free":false,"chain":false,"hits":1},
+  {"name":"select exhaust","card":"forced_climax","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"sure":true,"chain":false,"hits":0},
+  {"name":"select to hand","card":"forethought","desire":5,"gap":1.0,"pile":"discard","climax":true,"free":false,"chain":false,"hits":0},
+  {"name":"replay multi hit","card":"repeated_strain","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"free":false,"enchant":"replay","chain":false,"hits":1},
+  {"name":"chain below limit","card":"breath_control","desire":5,"gap":20.0,"pile":"play","climax":false,"cost":true,"target":true,"free":false,"chain":true,"hits":1},
+  {"name":"chain climax continue","card":"breath_control","desire":5,"gap":1.0,"pile":"play","climax":false,"cost":true,"target":true,"free":false,"relic":"lewd_silk_bodysuit","bystander":"hand","chain":true,"hits":1},
+  {"name":"follow through below limit","card":"repeated_strain","desire":5,"gap":20.0,"pile":"exhaust","climax":false,"free":false,"chain":false,"hits":5},
+ ]
+ for row in cases:
+  var played=play_climax_row(t,row)
+  var g=played.g
+  var domain="PLAY CLIMAX play_climax_chain %s (%s):" % [row.name,row.card]
+  var hits=played.logs.filter(func(l):return l.text.begins_with("「%s」处理" % g.B.CARD_NAMES[row.card])).size()
+  var interrupts=played.logs.filter(func(l):return l.text=="高潮打断了剩余卡牌效果。").size()
+  # Red before the fix: the chain is registered after the climax and validate rolls the action back.
+  t.check(g.state.card_chain.is_empty()!=row.chain,domain+" the chain is cancelled only by the climax: chain=%s" % [g.state.card_chain])
+  t.check(hits==row.hits,domain+" the first segment resolves exactly %d time(s): %d" % [row.hits,hits])
+  t.check(interrupts==(1 if row.climax else 0),domain+" the climax interrupt event is emitted once only when it cancels: %d" % interrupts)
+  check_play_piles(t,played,row,domain)
+ # A climax during a later segment: the second slip lowers the strap, the slip
+ # ring draws the provoke status at once and its pressure climaxes inside the
+ # segment, after the chain was already cancelled. Nearest counterexample: the
+ # same segment drawing an ordinary card finishes the chain as usual.
+ for provoke in [true,false]:
+  var g=climax_encounter(t)
+  var boss=g.RopeArt.master(g)
+  boss.rope_art.desire=0;boss.rope_art.submission=0;boss.rope_art.drunk=0
+  g.RopeArt.assistant(g).rope_helper.respect=false
+  g.state.relics.append("silk_ring")
+  g.state.energy=10;g.state.mana=g.state.mana_max
+  var fixture=g.add_fixture("wrist",50,100)
+  var card=t.grant_fixture_card(g,"breath_control")
+  var others=g.state.hand.filter(func(c):return c.uid!=card.uid and c.type!="breath_control")
+  if provoke:
+   var status=g._gain_temporary_card(g.Detective.STATUS,true)
+   g.state.draw.erase(status);g.state.draw.append(status)
+  var domain="PLAY CLIMAX play_climax_chain later segment %s (breath_control):" % ("climax" if provoke else "below limit")
+  var first=t.find_action(g,"card",{"uid":card.uid,"hand_uid":others[1].uid,"target":fixture.id,"free":false},true)
+  var opened=g.dispatch(g.command(first.payload,g.state.version),g.state.version) if first.valid else {"ok":false}
+  t.check(opened.ok and not g.state.card_chain.is_empty() and g.equipment_tier(fixture)==2,domain+" the first segment keeps the strap at tier 2 and leaves the chain open: chain=%s" % [g.state.card_chain])
+  g.state.pressure=g.Pressure.maximum(g)-5.0
+  var next=t.find_action(g,"chain",{"target":fixture.id},true)
+  var logged=g.state.logs.size();var errors=t.engine_errors.count()
+  var result=g.dispatch(g.command(next.payload,g.state.version),g.state.version) if next.valid else {"ok":false,"error":"no chain candidate"}
+  var logs=g.state.logs.slice(logged) if result.ok else []
+  # Red before the fix: the segment keeps writing the cancelled chain and raises an engine error.
+  t.check(t.engine_errors.count()==errors,domain+" the segment raises no engine error: %d" % (t.engine_errors.count()-errors))
+  t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
+  t.check(g.state.card_chain.is_empty(),domain+" the chain ends: chain=%s" % [g.state.card_chain])
+  t.check(bool(g.state.overloaded)==provoke,domain+" climax only where expected: overloaded=%s" % g.state.overloaded)
+  t.check(piles_of(g,card.uid)==["discard"],domain+" the played card lands once in discard: %s" % [piles_of(g,card.uid)])
+  t.check(logs.filter(func(l):return l.text=="高潮打断了剩余卡牌效果。").size()==(1 if provoke else 0),domain+" the climax interrupt event is emitted once only on climax")
+  t.check(logs.filter(func(l):return l.text.begins_with("「%s」处理" % g.B.CARD_NAMES.breath_control)).size()==1,domain+" the segment resolves exactly once")
 
 static func run(t) -> void:
  capture_evasion(t)
@@ -663,3 +684,4 @@ static func run(t) -> void:
  hogtie_recovery(t)
  reported_turn_sequence(t)
  play_climax_piles(t)
+ play_climax_chain(t)
