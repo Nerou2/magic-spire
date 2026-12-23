@@ -116,11 +116,11 @@
     }
   },
   "generated_from": {
-    "cells": 1442,
+    "cells": 1443,
     "fields": 123,
     "files": 155,
-    "inputs_sha256": "c8d299356c8b63be85e831f9735c077dde0705a3a7c645bac8a7d0542f5e5ba8",
-    "sites": 2382,
+    "inputs_sha256": "639b34ce101a2c031bfd4da2aa80af279efcd827dd6003d41ca165204dd357ba",
+    "sites": 2385,
     "ui_reads": 0,
     "whole_state": 67
   },
@@ -452,6 +452,9 @@
     "core/card_effects.gd::record_play": {
       "mana": 1,
       "powers": 2
+    },
+    "core/card_effects.gd::release_held": {
+      "hand": 3
     },
     "core/card_effects.gd::remove_permanent": {
       "deck": 1
