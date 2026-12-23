@@ -116,11 +116,11 @@
     }
   },
   "generated_from": {
-    "cells": 1443,
+    "cells": 1444,
     "fields": 123,
     "files": 155,
-    "inputs_sha256": "982c20366c8715b145ee5d2fb0d67c467e3830554aec82e6f2c6588d4f4f51b9",
-    "sites": 2385,
+    "inputs_sha256": "f56b8a3b14578d195412e571557b2931ae653f85bb1d77042f848e0eab92f454",
+    "sites": 2386,
     "ui_reads": 0,
     "whole_state": 67
   },
@@ -226,6 +226,15 @@
     },
     "core/card_effects.gd::_free_magic": {
       "card_buffs": 1
+    },
+    "core/card_effects.gd::_play_card": {
+      "card_buffs": 2,
+      "card_chain": 12,
+      "exhaust": 1,
+      "hand": 3,
+      "phase": 2,
+      "play": 1,
+      "powers": 1
     },
     "core/card_effects.gd::_power_draw": {
       "hand": 3
@@ -408,6 +417,9 @@
       "card_chain": 6,
       "prison": 1
     },
+    "core/card_effects.gd::interrupt_chain": {
+      "card_chain": 1
+    },
     "core/card_effects.gd::normalize": {
       "card_chain": 3
     },
@@ -419,13 +431,7 @@
       "temporary_mana": 1
     },
     "core/card_effects.gd::play": {
-      "card_buffs": 2,
-      "card_chain": 12,
-      "exhaust": 1,
-      "hand": 3,
-      "phase": 2,
-      "play": 1,
-      "powers": 1
+      "overloaded": 1
     },
     "core/card_effects.gd::progress_text": {
       "card_buff_uses": 7,
@@ -1773,7 +1779,6 @@
       "mana_max": 1
     },
     "core/pressure.gd::_apply_overloads": {
-      "card_chain": 1,
       "charge": 5,
       "chastity_climax_factor": 3,
       "cursed_plate_masochist_mode": 1,

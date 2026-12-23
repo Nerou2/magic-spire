@@ -1346,6 +1346,14 @@ static func cancel_chain(g) -> void:
  settle_played_card(g)
  consume_action_buffs(g,ids)
 
+# The one climax interruption of a chain card: cancels the unfinished rest and
+# reports it once. Shared by a climax during a later segment (_apply_overloads)
+# and one that fired inside play before the chain existed (play).
+static func interrupt_chain(g) -> void:
+ if g.state.card_chain.is_empty(): return
+ cancel_chain(g)
+ g._emit("event","高潮打断了剩余卡牌效果。")
+
 # Held cards: the card being played and the hand card it exhausts as cost.
 # Invariant: held from the start of play until its success or failure exit,
 # and a climax sweep (game.gd::_discard_end) passes over them so each card
@@ -1371,7 +1379,15 @@ static func release_held(g, failed: bool) -> void:
  g._discard_end()
  g.state.hand=rest+g.state.hand
 
+# A climax can fire inside play (pre-move triggers or the first segment) before
+# the chain is registered, so _apply_overloads had nothing to cancel then.
+# Invariant: overloaded is false when a play starts (validate), so overloaded
+# here means this play climaxed; with climax_continue it stays false.
 static func play(g, c: Dictionary) -> void:
+ _play_card(g,c)
+ if g.state.overloaded: interrupt_chain(g)
+
+static func _play_card(g, c: Dictionary) -> void:
  var p=c.payload
  var card=g._card(p.uid)
  hold_play(g,p)
