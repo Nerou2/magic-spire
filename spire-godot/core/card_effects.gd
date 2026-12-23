@@ -1381,8 +1381,12 @@ static func release_held(g, failed: bool) -> void:
 
 # A climax inside the play itself (pre-move triggers or the first segment) fires
 # before the chain is registered, so the interruption runs once the body
-# returns, on every exit. Invariant: overloaded is false when a play starts
-# (validate), so overloaded here means this play climaxed; climax_continue
+# returns, on every exit. Invariant: overloaded is false when a play starts.
+# core/game.gd::_phase_branch routes an overloaded combat phase to
+# overload_climax, which offers no card play. Hogtie recovery is branched
+# before that gate: core/rope_master.gd::recovery_hand clears the flag and no
+# pressure source runs there, so a new recovery pressure source must keep this
+# invariant. Hence overloaded here means this play climaxed; climax_continue
 # keeps it false.
 static func play(g, c: Dictionary) -> void:
  _play_card(g,c)
