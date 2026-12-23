@@ -119,8 +119,8 @@
     "cells": 1444,
     "fields": 123,
     "files": 155,
-    "inputs_sha256": "f56b8a3b14578d195412e571557b2931ae653f85bb1d77042f848e0eab92f454",
-    "sites": 2386,
+    "inputs_sha256": "3bf817dd54bfaca7777f8cdc720d5e6935c6e065a834ceba3b72a9f95b5bea58",
+    "sites": 2387,
     "ui_reads": 0,
     "whole_state": 67
   },
@@ -332,7 +332,7 @@
       "powers": 1
     },
     "core/card_effects.gd::continue_card": {
-      "card_chain": 9,
+      "card_chain": 10,
       "hand": 1
     },
     "core/card_effects.gd::damage_multiplier": {

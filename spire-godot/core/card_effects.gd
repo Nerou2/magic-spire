@@ -1889,6 +1889,9 @@ static func continue_card(g, p: Dictionary) -> void:
  var bonus_hit=bonus_damage_segment(g,p.type)
  if not bonus_hit and g.state.card_chain.has("replay_targets"): g.state.card_chain.replay_targets.append(g.Replay.target(p))
  var used=hit(g,p,bonus_hit)
+ # A climax inside the segment already cancelled the chain and settled the card
+ # through interrupt_chain; there is nothing left to count or finish.
+ if g.state.card_chain.is_empty(): return
  if used!="":
   if not g.state.card_chain.has("tools_used"): g.state.card_chain.tools_used=[]
   g.state.card_chain.tools_used.append(used)
