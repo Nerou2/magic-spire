@@ -481,6 +481,16 @@ static func play_climax_piles(t) -> void:
   {"name":"replay","card":"strain","desire":5,"gap":1.0,"pile":"discard","climax":true,"enchant":"replay"},
   {"name":"ethereal hand","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":true,"bystander_card":"hannya_swallow","bystander":"exhaust"},
   {"name":"retained hand","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":true,"bystander_card":"kip_up","bystander":"hand"},
+  # Chain cards: a climax before the chain is registered must cancel the rest of
+  # the chain through the same path as a climax during a later segment.
+  {"name":"multi hit kept target","card":"breath_control","desire":5,"gap":1.0,"pile":"discard","climax":true,"cost":true,"target":true,"free":false,"chain":false,"hits":1},
+  {"name":"follow through","card":"repeated_strain","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"free":false,"chain":false,"hits":1},
+  {"name":"select exhaust","card":"forced_climax","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"sure":true,"chain":false,"hits":0},
+  {"name":"select to hand","card":"forethought","desire":5,"gap":1.0,"pile":"discard","climax":true,"free":false,"chain":false,"hits":0},
+  {"name":"replay multi hit","card":"repeated_strain","desire":5,"gap":1.0,"pile":"exhaust","climax":true,"free":false,"enchant":"replay","chain":false,"hits":1},
+  {"name":"chain below limit","card":"breath_control","desire":5,"gap":20.0,"pile":"play","climax":false,"cost":true,"target":true,"free":false,"chain":true,"hits":1},
+  {"name":"chain climax continue","card":"breath_control","desire":5,"gap":1.0,"pile":"play","climax":false,"cost":true,"target":true,"free":false,"relic":"lewd_silk_bodysuit","bystander":"hand","chain":true,"hits":1},
+  {"name":"follow through below limit","card":"repeated_strain","desire":5,"gap":20.0,"pile":"exhaust","climax":false,"free":false,"chain":false,"hits":5},
  ]
  for row in cases:
   var g=climax_encounter(t)
@@ -490,7 +500,7 @@ static func play_climax_piles(t) -> void:
   if row.has("relic"): g.state.relics.append(row.relic)
   g.state.sure_cast=row.get("sure",false)
   g.state.energy=10;g.state.mana=g.state.mana_max
-  g.add_fixture("wrist",70,100)
+  var fixture=g.add_fixture("wrist",70,100)
   var card=t.grant_fixture_card(g,row.card)
   # A replay enchantment is a deck property, so the deck copy carries it too.
   if row.has("enchant"):
@@ -500,13 +510,24 @@ static func play_climax_piles(t) -> void:
   var bystander=t.grant_fixture_card(g,row.bystander_card) if row.has("bystander_card") else others[0]
   var extra={"uid":card.uid}
   if row.get("cost",false): extra.hand_uid=others[1].uid
+  if row.get("target",false): extra.target=fixture.id
+  if row.has("free"): extra.free=row.free
   var chosen=t.find_action(g,"card",extra,true)
   # The assistant only reacts to a card aimed at worn equipment.
   for c in g.command_facts():
    if row.get("helper",false) and c.valid and c.payload.kind=="card" and c.payload.get("uid","")==card.uid and c.payload.get("target","")!="": chosen=c;break
   g.state.pressure=g.Pressure.maximum(g)-row.gap
+  var logged=g.state.logs.size()
   var result=g.dispatch(g.command(chosen.payload,g.state.version),g.state.version) if chosen.valid else {"ok":false,"error":"no candidate "+str(t.find_action(g,"card",extra).get("reason",""))}
   var domain="PLAY CLIMAX play_climax_piles %s (%s):" % [row.name,row.card]
+  if row.has("chain"):
+   var logs=g.state.logs.slice(logged) if result.ok else []
+   var hits=logs.filter(func(l):return l.text.begins_with("「%s」处理" % g.B.CARD_NAMES[row.card])).size()
+   var interrupts=logs.filter(func(l):return l.text=="高潮打断了剩余卡牌效果。").size()
+   # Red before the fix: the chain is registered after the climax and validate rolls the action back.
+   t.check(g.state.card_chain.is_empty()!=row.chain,domain+" the chain is cancelled only by the climax: chain=%s" % [g.state.card_chain])
+   t.check(hits==row.hits,domain+" the first segment resolves exactly %d time(s): %d" % [row.hits,hits])
+   t.check(interrupts==(1 if row.climax else 0),domain+" the climax interrupt event is emitted once only when it cancels: %d" % interrupts)
   # Red before the fix: the swept card is also settled, validate rejects the duplicate and the action rolls back.
   t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
   # Red if an exit leaves the hold behind: a later climax outside any play would skip that card.
