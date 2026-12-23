@@ -478,6 +478,9 @@ static func play_climax_piles(t) -> void:
   {"name":"deferred relic climax","card":"mana_surge","desire":0,"gap":1.0,"pile":"exhaust","climax":true,"relic":"lewd_silk_gloves","sure":true},
   {"name":"assistant","card":"strain","desire":0,"gap":1.0,"pile":"discard","climax":true,"helper":true},
   {"name":"hand cost","card":"breath_control","desire":5,"gap":1.0,"pile":"discard","climax":true,"cost":true},
+  {"name":"replay","card":"strain","desire":5,"gap":1.0,"pile":"discard","climax":true,"enchant":"replay"},
+  {"name":"ethereal hand","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":true,"bystander_card":"hannya_swallow","bystander":"exhaust"},
+  {"name":"retained hand","card":"mana_arm","desire":5,"gap":1.0,"pile":"discard","climax":true,"bystander_card":"kip_up","bystander":"hand"},
  ]
  for row in cases:
   var g=climax_encounter(t)
@@ -489,8 +492,12 @@ static func play_climax_piles(t) -> void:
   g.state.energy=10;g.state.mana=g.state.mana_max
   g.add_fixture("wrist",70,100)
   var card=t.grant_fixture_card(g,row.card)
+  # A replay enchantment is a deck property, so the deck copy carries it too.
+  if row.has("enchant"):
+   for c in g.state.deck+[card]:
+    if c.uid==card.uid: c.enchantment=row.enchant
   var others=g.state.hand.filter(func(c):return c.uid!=card.uid and c.type!=row.card)
-  var bystander=others[0]
+  var bystander=t.grant_fixture_card(g,row.bystander_card) if row.has("bystander_card") else others[0]
   var extra={"uid":card.uid}
   if row.get("cost",false): extra.hand_uid=others[1].uid
   var chosen=t.find_action(g,"card",extra,true)
@@ -502,6 +509,9 @@ static func play_climax_piles(t) -> void:
   var domain="PLAY CLIMAX play_climax_piles %s (%s):" % [row.name,row.card]
   # Red before the fix: the swept card is also settled, validate rejects the duplicate and the action rolls back.
   t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
+  # Red if an exit leaves the hold behind: a later climax outside any play would skip that card.
+  t.check(not g.has_meta(g.Cards.PLAY_HELD_META),domain+" the hold is released after the play")
+  if row.has("enchant"): t.check(int(g.Cards.instance(g,card.uid).get("enchant_used",0))==1,domain+" the enchantment replay was spent")
   t.check(piles_of(g,card.uid)==[row.pile],domain+" the played card lands once in %s: %s" % [row.pile,piles_of(g,card.uid)])
   t.check(bool(g.state.overloaded)==row.climax,domain+" climax ends the turn only where expected: overloaded=%s" % g.state.overloaded)
   t.check(piles_of(g,bystander.uid)==[row.get("bystander","discard" if g.state.overloaded else "hand")],domain+" the rest of the hand follows the climax rule: %s" % [piles_of(g,bystander.uid)])
@@ -525,6 +535,7 @@ static func play_climax_piles(t) -> void:
    g.state.pressure=g.Pressure.maximum(g)-1.0
    var result=g.dispatch(g.command(chosen.payload,g.state.version),g.state.version)
    if not result.ok or not result.spell_failed: continue
+   t.check(not g.has_meta(g.Cards.PLAY_HELD_META),"PLAY CLIMAX play_climax_piles failed cast (seed %d desire %d): the hold is released after the play" % [seed_value,desire])
    outcomes[desire]=true
    var expected=["discard"] if desire>0 else ["hand"]
    t.check(piles_of(g,card.uid)==expected and bool(g.state.overloaded)==(desire>0),"PLAY CLIMAX play_climax_piles failed cast (seed %d desire %d): card stays in hand unless the climax sweeps it once: %s" % [seed_value,desire,piles_of(g,card.uid)])
