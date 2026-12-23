@@ -1346,16 +1346,22 @@ static func cancel_chain(g) -> void:
  settle_played_card(g)
  consume_action_buffs(g,ids)
 
-# A climax sweep during the triggers that settle before the played card leaves
-# the hand passes over the card and its hand cost; see release_held. The
-# registration is object metadata, never part of state or a save.
+# Held cards: the card being played and the hand card it exhausts as cost.
+# Invariant: held from the start of play until its success or failure exit,
+# and a climax sweep (game.gd::_discard_end) passes over them so each card
+# settles into exactly one pile. Lives in object metadata, not state, because
+# it never outlives one dispatch and must not reach a save or validate.
+# hold_play writes, play_held reads, release_held clears; nothing else does.
 const PLAY_HELD_META="play_held"
+
+static func hold_play(g, p: Dictionary) -> void:
+ g.set_meta(PLAY_HELD_META,{"uids":[p.uid]+([p.hand_uid] if Rules.SPECS[p.type].get("exhaust_hand",false) else []),"swept":false})
 
 static func play_held(g) -> Dictionary:
  return g.get_meta(PLAY_HELD_META,{})
 
-# A successful play moves the held cards itself. A failed play leaves them in
-# hand, so if a sweep passed them over they now follow the ordinary hand rule.
+# Success exit: play itself moves the held cards afterwards. Failure exit: they
+# stay in hand, so if a sweep passed them over they now get the hand rule once.
 static func release_held(g, failed: bool) -> void:
  var held=play_held(g)
  g.remove_meta(PLAY_HELD_META)
@@ -1368,7 +1374,7 @@ static func release_held(g, failed: bool) -> void:
 static func play(g, c: Dictionary) -> void:
  var p=c.payload
  var card=g._card(p.uid)
- g.set_meta(PLAY_HELD_META,{"uids":[p.uid]+([p.hand_uid] if Rules.SPECS[p.type].get("exhaust_hand",false) else []),"swept":false})
+ hold_play(g,p)
  if g.state.phase=="battle" and g.BindingBoxPlus.CURSE in g.state.card_buffs and not p.get("replay",false) and "magic" in Rules.type_tags(p.type,p.free):
   g._gain_temporary_card(g.BindingBoxPlus.DISRUPT,true)
   g._emit("event","法术诅咒：一张「扰乱」混入抽牌堆。",{"spell_curse_card":p.uid})

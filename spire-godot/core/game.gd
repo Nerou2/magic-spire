@@ -791,8 +791,8 @@ func _draw(amount: int, filter: Dictionary={}) -> void:
    Cards.drawn_status(self,card.type)
    if not RopeArt.struggle_only(self): Enchantments.drawn(self,card)
 
-# `held` is the in-progress play from Cards.play_held: its cards stay in hand
-# without a motion and `held.swept` records that a sweep passed them over.
+# `held` is Cards.play_held during a play: its cards stay in hand with no
+# motion, and `held.swept` tells Cards.release_held the sweep passed them.
 func _discard_end(end_session: bool=false, held: Dictionary={}) -> void:
  state.ribbon_tick=-1
  var kept: Array = []

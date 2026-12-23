@@ -503,7 +503,7 @@ static func play_climax_piles(t) -> void:
   # Red before the fix: the swept card is also settled, validate rejects the duplicate and the action rolls back.
   t.check(result.ok,domain+" the action commits: "+str(result.get("error","")))
   t.check(piles_of(g,card.uid)==[row.pile],domain+" the played card lands once in %s: %s" % [row.pile,piles_of(g,card.uid)])
-  if row.has("climax"): t.check(bool(g.state.overloaded)==row.climax,domain+" climax ends the turn only where expected: overloaded=%s" % g.state.overloaded)
+  t.check(bool(g.state.overloaded)==row.climax,domain+" climax ends the turn only where expected: overloaded=%s" % g.state.overloaded)
   t.check(piles_of(g,bystander.uid)==[row.get("bystander","discard" if g.state.overloaded else "hand")],domain+" the rest of the hand follows the climax rule: %s" % [piles_of(g,bystander.uid)])
   # Red if the swept card first emits a discard motion before its play motion.
   t.check(not result.get("card_feedback",[]).any(func(m):return m.uid==card.uid and m.kind=="discard"),domain+" the played card emits no discard motion")
